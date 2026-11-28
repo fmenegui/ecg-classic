@@ -7,20 +7,21 @@
 Kaggle hidden test 13.69 private. Gap to PMcardio by scenario group: hardest 19 −5.9 dB, middle 29
 −2.2 dB, easiest 12 +0.6 dB. Details: [`../solution-writeup/hybrid.md`](../solution-writeup/hybrid.md).
 
-**Next, in order** (evidence in `experiments-log.md`, `litfl-analysis.md`, `kaggle-insights.md`):
+**Next, in order** (each checked against `experiments-log.md` and `lessons.md`; all format-agnostic):
 
-1. Row registration across rows off: PM dev +0.35, LITFL closure better; whole-database pair running.
-2. Flip TTA of the row network (flag in the code): dev runs running.
-3. Row network with a column-wise distribution loss (softmax over the height, Gaussian target, CE/JSD)
-   + a signal-level loss through a soft-argmax; geometry jitter when cutting the training strips.
-4. Classical restoration + choice on the whole database (memory bug fixed); page v4 (step-9,000
-   checkpoint) on the whole database.
-5. Post-correction network after extraction: fill failed leads from the others, fix row timing
-   (27th place +0.4-0.6 dB; 24th: cross-row attention).
-6. Structure on the middle scenarios: selection between classical and network readings (373 PM
-   pages where only one is right), column separators cut instead of traced.
-7. Hard scenarios: photographed pages of the ArUco print kit (owner), per-pixel "UV" geometry for
-   crumpled and bent photos.
+| # | Item | Already tried? | Why it is generic |
+|---|---|---|---|
+| 1 | Row registration across rows off | new (found on LITFL, Nov 28): PM dev +0.35; whole pair running | removes a step, any layout |
+| 2 | Flip TTA of the row network | new; dev runs running | per row strip |
+| 3 | Column-wise distribution loss (softmax over the height, Gaussian target, CE/JSD) + soft-argmax signal loss; geometry jitter when cutting strips | new. Not to repeat: larger encoder at the same budget (ResNet50 −0.41), more of the same real strips (rowheavy4 neutral), heavier blur/1/32 (rowheavy6 −0.19) | per row strip |
+| 4 | Classical restoration + choice, page v4 step 9,000: whole-database pairs | dev only (+0.16, +0.12; +0.28 together); learned restorer −0.04 (not to repeat); page v4 full training −0.09 | page-level, any layout |
+| 5 | Post-correction network on the 12 leads read (fill failed leads, fix timing) | new. Not to repeat: aligning leads to a QRS instant (QRS_ALIGN −2.83: the steepest slope differs by morphology) | input = 12 leads x time with the mask of what was read, from any layout; trained on generated pages of every layout (not the 4 fixed rows of the Kaggle solutions) |
+| 6 | Structure on the middle scenarios | selector on synthetic pages tried (no gain: needs photo-rendered pages); dewarp v1/v2 neutral | layout hypotheses stay classical |
+| 7 | Hard scenarios: real photos of the ArUco kit (owner) | page-flattening networks tried twice (neutral): not again without labels from real photos | kit has six layouts and six grid colours |
+
+Dropped as template-bound (Kaggle ideas that need the fixed sheet): keypoint or grid-line-index
+registration to a reference page, a blank-template input channel, image-type classifiers, four fixed
+rows regressed from the whole page.
 
 ---
 

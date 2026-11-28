@@ -62,6 +62,13 @@ code on every push.
 
 ## Experiments
 
+- Before proposing or launching an experiment, search `docs/experiments-log.md` and `docs/lessons.md` for it.
+  Do not repeat a measured failure unless you state what is different this time.
+- The goal is a generic digitizer: any layout, grid, device and page size. No fixed template, fixed row
+  positions or fixed lead order; ideas from the Kaggle challenge (one fixed sheet) are adopted only in a
+  layout-free form (row strips, per-lead signals, any duplicated lead), and judged on PM-ECG-ID and LITFL,
+  not on Kaggle alone.
+
 - Every candidate goes through `experiment.yml` (same development sets) and
   `python benchmarks/leaderboard.py`; one line per tag in `docs/experiments.csv`.
 - A candidate becomes the default only after a whole-database paired run (`pmcardio.yml
