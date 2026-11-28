@@ -18,6 +18,6 @@
 |---|---|
 | [`hybrid.md`](hybrid.md) | learned components inside the classical pipeline |
 | [`kaggle-insights.md`](kaggle-insights.md) | the top Kaggle solutions |
-| [`evaluation-and-roadmap.md`](evaluation-and-roadmap.md) | history of the classical pipeline, Nov 12-16 |
-| [`plan.md`](plan.md) | plan of Nov 16 (superseded by roadmap.md) |
+| [`archive/evaluation-and-roadmap.md`](archive/evaluation-and-roadmap.md) | history of the classical pipeline, Nov 12-16 |
+| [`archive/plan.md`](archive/plan.md) | plan of Nov 16 (superseded by roadmap.md) |
 | [`results/`](results/) | tables of each whole-database run and diagnostics |

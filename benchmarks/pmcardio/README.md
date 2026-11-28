@@ -35,4 +35,4 @@ python benchmarks/pmcardio/ab.py merged_before merged_after --min-delta 1.0   # 
 
 A single page can move by several dB with a 1% resize, and every change moves hundreds of ECGs in both directions. The paired standard error of the mean on the whole database is about 0.05 dB; a 120-ECG sample misled us more than once (+0.5 dB on the sample, 0 on the database). Decisions are made on whole-database or 2,400-ECG paired runs.
 
-Results and history: [`docs/evaluation-and-roadmap.md`](../../docs/evaluation-and-roadmap.md) and the per-scenario tables in [`docs/results/`](../../docs/results/).
+Results and history: [`docs/archive/evaluation-and-roadmap.md`](../../docs/archive/evaluation-and-roadmap.md) and the per-scenario tables in [`docs/results/`](../../docs/results/).

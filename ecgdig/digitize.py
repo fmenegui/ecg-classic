@@ -490,14 +490,6 @@ def _column_gaps(B, rows, ext, half, R, min_mm=2.0, max_mm=15.0):
     return gaps
 
 
-def _grid_clean(B, R):
-    """B without the straight grid pieces (row extents must not run along a leaked grid line
-    to the frame); B itself when the switch is off."""
-    if not EXT_GRIDCLEAN[0]:
-        return B
-    from .extract import GRID_SEGS, clean_grid_segments
-    return clean_grid_segments(B, R) if GRID_SEGS[0] else B
-
 
 def _label_gaps(B, rows, ext, half, R):
     """Column gaps narrowed by a lead label touching the trace ("aVR" printed in the gap,
@@ -789,7 +781,7 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
             peaks = peaks[~near]
     spacing = float(np.median(np.diff(peaks))) if len(peaks) > 1 else 40 * R
     half = 0.45 * spacing
-    ext = [row_extent(Bb if EXT_GRIDCLEAN[0] else B, y, half, R) for y in peaks]
+    ext = [row_extent(B, y, half, R) for y in peaks]
     pulses = []
     starts = [e[0] for e in ext if e]
     xs_med = float(np.median(starts)) if starts else None
@@ -916,8 +908,6 @@ LONE_PULSE = [0.10]  # tolerance; 0 = never on a single row
 # pulses printed apart from the trace measured as a column when <= 1 row found its pulse
 PCOL_GAIN = [True]
 MID_PULSE_CUT = [True]
-# row extents measured without the straight grid pieces left in the binary map
-EXT_GRIDCLEAN = [False]
 _PULSE_RETRY = [True]
 RIGHT_ANCHOR = [True]
 ORIENT_T = [True]
@@ -1137,8 +1127,6 @@ ORIENT_WIGGLE = [True]
 # prior for the picture as taken: a landscape sheet stays landscape and upright unless the
 # evidence is clear (PM-ECG-ID, never rotated: 183 of 6,199 pages turned, 0.9 dB vs 10.8)
 ORIENT_PRIOR = [False]
-# beat-by-beat time alignment of the leads drawn over the same time window (ecgdig/qrsalign.py)
-QRS_ALIGN = [False]
 ORIENT_FORCE = [None]   # "keep" / "flip": fixes the 0 vs 180 degree choice (internal use)
 NET_ORIENT = [""]       # page-structure ONNX used for the orientation (set from Config.page_model)
 NET_ORIENT_MARGIN = [1.5]
@@ -1917,7 +1905,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
                 ya_, yb_ = max(0, int(f_ - 1.5 * R)), int(f_ + 3 * R)
                 B[ya_:yb_, xa_:int(xb_ + 3 * R)] = False
                 D[ya_:yb_, xa_:int(xb_ + 3 * R)] = 0
-            ext = [row_extent(_grid_clean(B, R), y, half, R) for y in rows]
+            ext = [row_extent(B, y, half, R) for y in rows]
     # common gap between columns: every row without ink in the same x range, at positions that
     # split the trace into equal columns. Time is continuous from one column to the next, so
     # the gap is removed from the image (B, D and the rectified one) and the rest sees a continuous trace
@@ -1936,7 +1924,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             H, W = B.shape
             cum_ = np.cumsum(keep_x)
             col_cut = [float(cum_[max(0, a_ - 1)]) for a_, _ in cg]  # cut x in the new image
-            ext = [row_extent(_grid_clean(B, R), y, half, R) for y in rows]
+            ext = [row_extent(B, y, half, R) for y in rows]
             pulses = [None if p is None else _shift_pulse(p, keep_x) for p in pulses]
     # pulse at the END of the row (several devices print the calibration on the right, or on
     # both sides): searched in the mirrored image; used only for gain, not for the time axis
@@ -2583,10 +2571,6 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         sig = einthoven_fuse(sig, nmeas, fill=cfg.fill_limb)
     if BASELINE_GUARD[0]:
         sig = _baseline_guard(sig, cfg.fs)
-    qrs_align = None
-    if QRS_ALIGN[0]:
-        from .qrsalign import align as _qrs_align
-        sig, qrs_align = _qrs_align(sig, cfg.fs)
     # quality score per lead (does not change the signal unless refuse_below asks for it)
     quality = None
     try:

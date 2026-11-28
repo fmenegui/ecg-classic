@@ -1,7 +1,7 @@
 # Lessons: what worked, what did not, and the mistakes not to repeat
 
 Collected from Nov 12-20, 2026. Each item names the evidence; details are in
-[`experiments-log.md`](experiments-log.md), [`evaluation-and-roadmap.md`](evaluation-and-roadmap.md),
+[`experiments-log.md`](experiments-log.md), [`archive/evaluation-and-roadmap.md`](archive/evaluation-and-roadmap.md),
 [`runpod-troubleshooting.md`](runpod-troubleshooting.md) and [`results/`](results/).
 
 ## 1. Method: what worked

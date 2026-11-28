@@ -156,6 +156,6 @@ The remaining deficit is mostly robustness of the same structure under degradati
 
 ## 8. Next steps
 
-The current plan is in [`docs/plan.md`](plan.md): format and structure first (rows that cross, invented or missing rows, grey-level OCR, column boundaries, calibrated layout decision), then the tracing on pages read right. The hybrid waits. Every change goes through the whole PM-ECG-ID database (paired), the 135 PhysioNet images and LITFL, because a single page moves by several dB with a 1% resize and every change moves hundreds of ECGs in both directions.
+The current plan is in [`docs/plan.md`](archive/plan.md): format and structure first (rows that cross, invented or missing rows, grey-level OCR, column boundaries, calibrated layout decision), then the tracing on pages read right. The hybrid waits. Every change goes through the whole PM-ECG-ID database (paired), the 135 PhysioNet images and LITFL, because a single page moves by several dB with a 1% resize and every change moves hundreds of ECGs in both directions.
 
 The per-scenario tables of each whole-database run are in [`docs/results/`](results/) (latest: [`pm-ecg-id-2c941fa.md`](results/pm-ecg-id-2c941fa.md)).

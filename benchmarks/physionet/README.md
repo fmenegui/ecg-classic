@@ -32,6 +32,6 @@ python benchmarks/physionet/report_html.py art/physionet-eval-<run_id> --before 
 
 ## Results
 
-The local regression set is 135 images (15 records × 9 captures) saved from these runs. The history of the rounds (3.3 → 14.7 dB) is in [`docs/evaluation-and-roadmap.md`](../../docs/evaluation-and-roadmap.md).
+The local regression set is 135 images (15 records × 9 captures) saved from these runs. The history of the rounds (3.3 → 14.7 dB) is in [`docs/archive/evaluation-and-roadmap.md`](../../docs/archive/evaluation-and-roadmap.md).
 
 The printing floor: on scans, the instant of each QRS varies by ±3 ms per beat relative to the ground truth, the same in every row and in several captures of the same sheet, while the grid is right to ±0.02 mm. The printed signal itself came out shifted (rasterization before printing), and no method can recover that from the image.

@@ -48,10 +48,6 @@ CABRERA_NO_EVIDENCE = [10.0]
 LABEL_HI = [15.0]
 BND_RELATIVE = [True]
 BND_OTHER_ROWS = [True]
-# the row's own QRS is not a boundary mark either: in simultaneous formats the QRS falls at
-# the same position in every row and mimics a boundary. Off: it also masks separator marks
-# that the tracker followed as steep strokes (6x2 page read as 3x4+3)
-BND_OWN_QRS = [False]
 BND_COHERENT = [True]
 LIMB_LOG = [True]
 # page-structure network (ecgdig/pagemodel.py), when Config.page_model is set: its lead changes
@@ -369,7 +365,7 @@ class Ctx:
                 st = self._steep = [self._trace_mask_steep(k) for k in range(self.n)]
             tm = tm.copy()
             for k in range(self.n):
-                if k != r or BND_OWN_QRS[0]:
+                if k != r:   # not the row's own QRS: that also masks separator marks the tracker followed
                     tm |= st[k]
         a, b = max(0, int(y - 4 * R)), min(H, int(y + 4 * R))
         hw_ = BND_HALF_MM[0]

@@ -47,6 +47,6 @@
 
 ## Progress (16/11/2026)
 
-- **A done.** Oracle run: forcing the printed format does not raise the SNR (7.91 → 7.91; −0.4 → −0.2 dB on the wrong-format pages). The wrong pages fail in the measurements under the format, so item D (weights) is dropped for now and the work moved to rows, pulses, gain, time origin and ink map. Details and fixes: [`evaluation-and-roadmap.md` §6b](evaluation-and-roadmap.md).
+- **A done.** Oracle run: forcing the printed format does not raise the SNR (7.91 → 7.91; −0.4 → −0.2 dB on the wrong-format pages). The wrong pages fail in the measurements under the format, so item D (weights) is dropped for now and the work moved to rows, pulses, gain, time origin and ink map. Details and fixes: [`archive/evaluation-and-roadmap.md` §6b](archive/evaluation-and-roadmap.md).
 - **B partly done:** rows 3–8 mm apart, false half pulses, pulses between columns, wide margins, four columns that are two, tracking baseline off the pulse. Joint tracking of crossing traces is still open.
 - **Next:** robustness of the same structure under degradation (JPEG, brightness, photos: desaturated coloured traces, black grid leaking into the binary map, labels touching the trace in the column gap), then the joint tracker.

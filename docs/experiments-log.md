@@ -5,7 +5,7 @@ Coverage is stated for every number. "PM" = PMcardio-style SNR on PM-ECG-ID (a f
 0 dB); "Kaggle" = the official competition metric (mean of linear image SNRs, then dB). GPU costs
 are run duration × the hourly price in the log (they include setup minutes).
 
-Earlier history (classical pipeline only, Nov 12-16): [`evaluation-and-roadmap.md`](evaluation-and-roadmap.md).
+Earlier history (classical pipeline only, Nov 12-16): [`archive/evaluation-and-roadmap.md`](archive/evaluation-and-roadmap.md).
 Per-scenario tables: [`results/`](results/). Current development ranking: [`leaderboard.md`](leaderboard.md).
 
 ## 1. Where we stand (Nov 20, 2026)
