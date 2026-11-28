@@ -1,42 +1,51 @@
-# ecgdig: classical ECG image digitizer
+# ecgdig: generic ECG image digitizer
 
-ecgdig turns a picture of a paper ECG (scan, rasterized PDF or phone photo) into 12-lead signals in mV at 500 Hz using only classical computer vision: grid geometry, mathematical morphology, dynamic programming and physiological constraints. There is no trained model. Layout, speed, duration and gain are found on the image.
+ecgdig turns a picture of a paper ECG (scan, rasterized PDF or phone photo) into 12-lead signals in
+mV at 500 Hz, with the layout, paper speed and gain found on the image. It has two readers:
+
+- **classical**: grid geometry, mathematical morphology, dynamic programming and physiological
+  constraints; no trained model ([write-up](solution-writeup/classical.md));
+- **hybrid** (the default when the models are given): the classical skeleton with a row network that
+  reads each row strip at 20 px/mm, a page network for rows, columns and lead names, a photometric
+  normalisation and "read twice, keep the better" choices ([write-up](solution-writeup/hybrid.md)).
+
+No template of any device is assumed: the same code reads 3x4, 3x4+1/2/3, 6x2, 12x1, 6- and 3-strip
+pages, Cabrera order and split gain, on any grid colour, with or without lead names.
 
 ![example](docs/example.png)
 
-## Results
+## Results (Nov 28, 2026)
 
-Current numbers (Nov 21, 2026). Hybrid = the classical pipeline with the learned row network
-(rowheavy3e), the page-structure network (page v3) and the photometric normalisation; classical =
-no network (Nov 19-20 numbers, before the normalisation):
-
-| Benchmark | ecgdig hybrid | ecgdig classical | Reference |
+| Benchmark | ecgdig hybrid (default) | ecgdig classical | Reference |
 |---|---|---|---|
-| [PM-ECG-ID](benchmarks/pmcardio/), whole database (6,000 ECGs, 60 capture scenarios), PMcardio-style SNR | **10.49 dB** (5,730 ECGs, 95.5%; PCC 0.756, 9.1% failed leads; same ECGs with the previous default: 9.63) | 8.51 dB (PCC 0.686, 13.6% failed leads) | PMcardio: 14.48 dB (60-subset mean of its paper); 14.05 dB, PCC 0.885, 6.62% failed in its supplementary table |
-| [PhysioNet (Kaggle)](benchmarks/physionet/) training records, all 8,793 images, official metric | **18.30 dB** (8,352 images, 95%; holdout records never trained on: 18.21) | 17.58 dB (8,352 images, 95%) | leaders 22.6-23.3 dB on the hidden test (other images) |
-| Kaggle hidden test, official late submission | 13.39 dB private, 13.10 public (Nov 22; CPU kernel with a 9 h budget: networks while time allows, then classical) | 13.03 dB (private) | 1st place 23.33 dB |
-| [LITFL](benchmarks/litfl/), real pages without a signal ground truth (70 of the 102 the site served to CI) | | layout 93%, rhythm strips 94%, layout + speed + duration + gain 91% | hand-reviewed reference |
+| [PM-ECG-ID](benchmarks/pmcardio/), whole database, PMcardio-style SNR | **11.42 dB**; 60-scenario mean 11.67 (3,763 of 6,000 ECGs, 62.7%) | 8.51 dB (6,000; Nov 16) | PMcardio 14.48 dB (60-subset mean of its paper) |
+| PM-ECG-ID development set (5 ECGs per scenario) | 11.42 dB, 9.5% leads failed (300, 5%) | 9.41 dB, 13.2% (300) | Open-ECG-Digitizer 4.41 dB, 24.7% |
+| [Kaggle](benchmarks/physionet/) training images, official metric | **19.56 dB**, holdout records 19.48 (6,588 of 8,793, 74.9%) | 17.58 dB (8,352, 95%) | leaders 22.6-23.3 dB on the hidden test (other images) |
+| Kaggle hidden test, official late submission | **13.69 private** / 13.17 public | 13.03 / 12.67 | 1st place 23.33 private (same images) |
+| Probe pages: 15 template variants x 20 PTB-XL records | 21.59 dB mean (Nov 22) | 21.04 dB | Kaggle 2nd place 6.62, 3rd 5.26, Open-ECG-Digitizer 10.83 |
+| [LITFL](benchmarks/litfl/), 102 real pages (structure only) | layout 91-92%, all structure right 87-88% | | hand-reviewed reference |
 
-SNR and PCC follow each benchmark's own metric: per lead, with a small time alignment and the
-offset removed; on PM-ECG-ID a lead that is missing or less than half covered counts as SNR 0 and
-PCC 0. The Kaggle metric is the competition's (mean of linear image SNRs, then dB).
+SNR and PCC follow each benchmark's own metric: per lead, with a small time alignment and the offset
+removed; on PM-ECG-ID a missing or less than half-covered lead counts 0 dB. The Kaggle metric is the
+competition's (mean of linear image SNRs, then dB). Local Kaggle numbers are on the training images and
+cannot be compared with the leaders' private score.
 
-Documentation:
+## Documentation
 
 | Document | What |
 |---|---|
+| [`solution-writeup/`](solution-writeup/) | the two readers explained Kaggle-style, with figures (dated, with the commit they describe) |
 | [`docs/experiments-log.md`](docs/experiments-log.md) | every training and evaluation, with coverage, card, hours and cost |
 | [`docs/leaderboard.md`](docs/leaderboard.md) | the development leaderboard (same sets for every experiment) |
 | [`docs/roadmap.md`](docs/roadmap.md) | what comes next |
+| [`docs/kaggle-insights.md`](docs/kaggle-insights.md) | all 21 Kaggle write-ups read, and what each means for ecgdig |
+| [`docs/litfl-analysis.md`](docs/litfl-analysis.md) | LITFL page by page: cross-lead checks, the row-registration finding, other digitizers |
 | [`docs/lessons.md`](docs/lessons.md) | what worked, what did not, mistakes not to repeat |
 | [`docs/infrastructure.md`](docs/infrastructure.md) | GitHub Actions + RunPod: architecture, rebuild from zero, recipes, costs |
 | [`docs/runpod-troubleshooting.md`](docs/runpod-troubleshooting.md) | every RunPod problem met, how to recognise it, what it cost, the safeguard |
-| [`docs/kaggle-insights.md`](docs/kaggle-insights.md) | what the top Kaggle solutions did |
-| [`docs/hybrid.md`](docs/hybrid.md) | the learned components inside the classical pipeline |
-| [`docs/evaluation-and-roadmap.md`](docs/evaluation-and-roadmap.md) | history of the classical pipeline (Nov 12-16) |
-| [`docs/results/`](docs/results/) | per-scenario and per-type tables of each whole-database run |
+| [`docs/README.md`](docs/README.md) | index of the rest (results tables, archive) |
 
-## Examples on PM-ECG-ID
+## Examples on PM-ECG-ID (classical reader, Nov 16-20)
 
 Each figure shows the input image, the page rectified by the grid with the extracted trace in blue, and one lead against the ground truth (blue = truth, red = ecgdig). The numbers on each figure are measured with the PM-ECG-ID metric. Images: [PM-ECG-ID](https://doi.org/10.5281/zenodo.13617673) (Iring et al., 2024, GPL-3.0-or-later).
 
@@ -77,6 +86,7 @@ Each figure shows the input image, the page rectified by the grid with the extra
 pip install -e .
 python -m ecgdig ecg.jpg -o out              # out.csv, out.json, out_debug.jpg
 python -m ecgdig ecg.jpg --layout 6x2 --ppmm 11.81   # force a layout; 300 dpi = 11.81 px/mm
+python -m ecgdig ecg.jpg --row-model row.onnx --page-model page.onnx   # hybrid reader
 ```
 
 ```python
@@ -88,11 +98,17 @@ res["layout"], res["layout_info"]["confidence"], res["quality"]["global"]
 
 Layout hypotheses: `3x4`, `3x4+1/+2/+3`, `6x2`, `6x2+1`, `12x1`, 6-strip pages (`6x1-prec` V1–V6, `6x1-limb` I–aVF) and 3-strip pages, all also in **Cabrera** order (aVL, I, −aVR, II, aVF, III), with free-named rhythm strips and split gain (limb 10 / precordial 5 mm/mV). Outside the library a "free" hypothesis builds the layout from the boundaries and the OCR. A layout can be forced with `Config(layout="6x2")` or `Config(layout=[["I", "V1"], ["II", "V2"]])`.
 
-## Hybrid mode (optional)
+## Hybrid reader
 
-A small network can replace only the ink map (where the pen ink is); grid, layout, pulses, time axis and tracking stay classical. With `Config(ink_model="trace_seg.onnx")` the page is read with both ink maps and the reading with the better internal quality is kept. The network is trained on generic synthetic crops only (no template, no image from the benchmarks). Status and plan: [`docs/hybrid.md`](docs/hybrid.md).
+`Config(row_model="row.onnx", page_model="page.onnx")` adds the networks: the row network's signal
+height replaces the classical centre line (its `.json` sidecar gives the horizontal scale, 20 px/mm for
+the current model), the page network proposes rows, columns and lead names, and the page is read
+with and without it, keeping the better reading. The networks are trained on generated pages from
+PTB-XL signals (and, for the row network, real Kaggle training strips); never on PM-ECG-ID or LITFL.
+Released weights trained without Kaggle data: page v1-v3 and dewarp v1-v2 in `fmenegui/ecgdig-models`.
+See [`solution-writeup/hybrid.md`](solution-writeup/hybrid.md).
 
-## Pipeline
+## Pipeline (classical skeleton)
 
 | Stage | Technique |
 |---|---|
@@ -123,7 +139,21 @@ python -m ecgdig.evaluate data/test                 # SNR per image and per lead
 - [`benchmarks/pmcardio/`](benchmarks/pmcardio/): PM-ECG-ID, locally on a sample or the whole database on GitHub Actions, with ablation switches.
 - [`benchmarks/physionet/`](benchmarks/physionet/): Kaggle PhysioNet training images, with an oracle error decomposition and an HTML report.
 - [`benchmarks/litfl/`](benchmarks/litfl/): 102 real pages with a hand-reviewed structural reference.
-- `scripts/make_gallery.py`, `scripts/example_figure.py`, `scripts/internet_figures.py`: the figures in `docs/`.
+- [`benchmarks/topsol/`](benchmarks/topsol/): probe pages and the other digitizers (Kaggle 2nd-4th place, Open-ECG-Digitizer, ECG-Digitiser).
+- `scripts/make_gallery.py`, `scripts/example_figure.py`, `scripts/internet_figures.py`: the figures in `docs/`; `solution-writeup/make_figures.py`: the write-up figures.
+
+## Repository
+
+| Folder | What |
+|---|---|
+| `ecgdig/` | the digitizer (classical stages + ONNX runners of the networks) |
+| `hybrid/` | training code of the networks, data generators, `hybrid/gpu/` (RunPod pods driven by GitHub Actions) |
+| `benchmarks/` | evaluators: PM-ECG-ID, Kaggle, LITFL, probe pages, other methods, selector, oracle |
+| `kaggle/` | the Kaggle submission kernel |
+| `kit/` | printable ECG pages with ArUco markers, for real photos with exact labels |
+| `solution-writeup/` | the write-ups and the script of their figures |
+| `docs/` | log, leaderboard, roadmap, lessons, infrastructure, analyses |
+| `tests/` | regression and infrastructure rules (`tests/test_infra_rules.py`) |
 
 ## Known limitations
 

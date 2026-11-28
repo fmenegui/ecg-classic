@@ -16,8 +16,10 @@
 
 | Method and background | |
 |---|---|
-| [`hybrid.md`](hybrid.md) | learned components inside the classical pipeline |
-| [`kaggle-insights.md`](kaggle-insights.md) | the top Kaggle solutions |
+| [`../solution-writeup/`](../solution-writeup/) | the classical and hybrid readers, Kaggle-style, with figures |
+| [`litfl-analysis.md`](litfl-analysis.md) | LITFL page by page; cross-lead checks; other digitizers |
+| [`hybrid.md`](hybrid.md) | the first hybrid component (learned ink map, Nov 16-18; historical) |
+| [`kaggle-insights.md`](kaggle-insights.md) | all 21 Kaggle write-ups and what each means for ecgdig |
 | [`archive/evaluation-and-roadmap.md`](archive/evaluation-and-roadmap.md) | history of the classical pipeline, Nov 12-16 |
 | [`archive/plan.md`](archive/plan.md) | plan of Nov 16 (superseded by roadmap.md) |
 | [`results/`](results/) | tables of each whole-database run and diagnostics |

@@ -90,3 +90,16 @@ Collected from Nov 12-20, 2026. Each item names the evidence; details are in
 - **State GPU, hours and cost for every training** and keep the total visible.
 - **Smoke-test any new data path for 10-20 minutes before a 5 h run.**
 - **Read the first heartbeat lines of every new kind of pod job.**
+
+## 7. Nov 26-28: what the last week added
+
+| What happened | Cost | Rule |
+|---|---|---|
+| Three pods on the network volume ecgdig-data3 kept answering through the proxy with an empty status and a NUL-padded log after the volume failed (~23:17 UTC Nov 27); the follower only treated `running` as stallable | ~7.8 USD, 3 trainings | stall check on any status; NUL bytes stripped before measuring the log (`hybrid/gpu/runpod_ctl.py`, tested) |
+| Every pod with a network volume mounted stopped answering (ecgdig-data, -data2, -data3), pods without one answered everywhere | | volume-free path: the PTB-XL bank rebuilt on the pod in ~4 min; `volume_name` input that never creates a volume |
+| Whole-PM run with the Wiener restoration lost 134 padding pages to MemoryError (complex128 FFT of 6,960 x 4,640 pages) | a whole run | single-precision FFT; whole-database runs catch what dev sets miss |
+| The beat registration across rows sheared real pages (LITFL 0002: I 24 ms late, III 32 ms early) | -0.35 dB on PM dev | cross-lead checks without ground truth (`benchmarks/litfl/crosslead.py`) find timing errors; morphology-dependent QRS instants are not a time reference |
+| QRS alignment of every lead to the median QRS instant (`QRS_ALIGN`) | -2.83 dB PM dev | same: the steepest slope falls at different instants in different leads |
+| Longer training of page v4 on harsher degradations: step 9,000 +0.12, full run -0.09 | ~1.9 USD | keep the best validation checkpoint and benchmark it; more steps are not always better |
+| A learned restorer (U-Net) lost to the classical Wiener restoration on blur (-0.57 vs +0.88) | ~1.9 USD | try the classical version first |
+| The Kaggle write-ups (all 21 read on Nov 28) agree on three things we lacked: a column-wise distribution loss, training on imperfect rectification, and aligning leads in time before any Einthoven blending | | `docs/kaggle-insights.md` |

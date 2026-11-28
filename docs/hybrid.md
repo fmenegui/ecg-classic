@@ -1,5 +1,7 @@
 # Hybrid mode: a learned ink map inside the classical pipeline
 
+> **Historical (Nov 16-18).** This page describes the first hybrid component (a learned ink map, `Config.ink_model`). The current hybrid reader (row network at 20 px/mm, page network, photometric normalisation, two-reading choices) is described in [`../solution-writeup/hybrid.md`](../solution-writeup/hybrid.md).
+
 **Why.** The layout oracle on PM-ECG-ID (see [`archive/evaluation-and-roadmap.md` §6b](archive/evaluation-and-roadmap.md)) showed that the format decision is not the bottleneck: the pages that fail do so because the trace is not separated from the grid, the background or the degradation (blur, low resolution, light or desaturated ink, a black grid as dark as the pen). The same ECG reads at 20 dB on the clean page and at 3–6 dB after JPEG, a brightness change or a phone photo. On PhysioNet the format is already right and the gap to the leaders (14.7 vs 19.7–22.7 dB) is in the trace itself. That is exactly what a pixel classifier learns well and what hand-written rules learn badly.
 
 **What stays classical.** Everything that can be checked: grid geometry and rectification, rows, columns, layout hypotheses, OCR of the labels, calibration pulses, speed, gain, time origin, tracking, analysis-by-synthesis and the physiological constraints. The network only answers one question: *where is the pen ink* in the rectified image (10 px/mm).

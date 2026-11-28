@@ -1,4 +1,30 @@
-# Roadmap (from Nov 20, 2026)
+# Roadmap
+
+## Current (Nov 28, 2026)
+
+**Where we are** (hybrid default: step-1 row network + page v3): PM-ECG-ID whole database 11.42 dB,
+60-scenario mean 11.67 (62.7% of the ECGs; PMcardio 14.48); Kaggle training images 19.56 dB (74.9%);
+Kaggle hidden test 13.69 private. Gap to PMcardio by scenario group: hardest 19 −5.9 dB, middle 29
+−2.2 dB, easiest 12 +0.6 dB. Details: [`../solution-writeup/hybrid.md`](../solution-writeup/hybrid.md).
+
+**Next, in order** (evidence in `experiments-log.md`, `litfl-analysis.md`, `kaggle-insights.md`):
+
+1. Row registration across rows off: PM dev +0.35, LITFL closure better; whole-database pair running.
+2. Flip TTA of the row network (flag in the code): dev runs running.
+3. Row network with a column-wise distribution loss (softmax over the height, Gaussian target, CE/JSD)
+   + a signal-level loss through a soft-argmax; geometry jitter when cutting the training strips.
+4. Classical restoration + choice on the whole database (memory bug fixed); page v4 (step-9,000
+   checkpoint) on the whole database.
+5. Post-correction network after extraction: fill failed leads from the others, fix row timing
+   (27th place +0.4-0.6 dB; 24th: cross-row attention).
+6. Structure on the middle scenarios: selection between classical and network readings (373 PM
+   pages where only one is right), column separators cut instead of traced.
+7. Hard scenarios: photographed pages of the ArUco print kit (owner), per-pixel "UV" geometry for
+   crumpled and bent photos.
+
+---
+
+## Roadmap of Nov 20, 2026 (history)
 
 **Goal.** Be the best generic ECG-image digitizer:
 

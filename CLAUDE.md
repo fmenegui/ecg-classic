@@ -73,6 +73,13 @@ code on every push.
   including smoke tests, failed, cancelled and lost runs (run id, card or pod, hours, USD, result
   or cause). Update the leaderboard with every development result.
 
+## Write-ups
+
+- `solution-writeup/classical.md` and `solution-writeup/hybrid.md` describe the two readers. Whenever a
+  default, a stage of the method or a headline result changes, update `solution-writeup/results.json`,
+  rerun `solution-writeup/make_figures.py`, edit the text, and bump the version line (date + the commit
+  of the code described) and the changelog. `tests/test_writeup.py` checks the header and the figures.
+
 ## Git
 
 - Work on branch `r4`; keep `main` equal: `git push origin r4 && git push origin r4:main`.
