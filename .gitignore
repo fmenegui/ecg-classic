@@ -13,3 +13,6 @@ benchmarks/litfl/cache/
 
 # signals written next to the internet figures (regenerate with scripts/internet_figures.py)
 docs/internet/*.csv
+.coverage
+.coverage.*
+cov.md

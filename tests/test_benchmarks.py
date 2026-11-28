@@ -225,3 +225,103 @@ def test_leaderboard_collect(monkeypatch, tmp_path):
     monkeypatch.setattr(LB, "_download", lambda a, d: got.append((a["workflow_run"]["id"], d.name)))
     assert LB.collect(tmp_path) == ["dev-a"]
     assert sorted(got) == [(2, "k"), (3, "p")]
+
+
+# ------------------------------------------------------------------------------ PM fetch, selector, probes
+
+
+def test_pm_fetch_selection(tmp_path, monkeypatch, fake_pm):
+    """fetch.py against a local zip in the database's layout: every selection option."""
+    import shutil
+    import zipfile
+    fetch = _load("pm_fetch", ROOT / "benchmarks" / "pmcardio" / "fetch.py")
+    zpath = tmp_path / "db.zip"
+    with zipfile.ZipFile(zpath, "w") as z:
+        z.write(fake_pm / "meta.csv", "final_data/metadata.csv")
+        z.write(fake_pm / "gt" / "leads.npz", "final_data/data/leads.npz")
+        z.write(fake_pm / "gt" / "rhythms.npz", "final_data/data/rhythms.npz")
+        for f in (fake_pm / "visual_data").rglob("*.png"):
+            z.write(f, "final_data/visual_data/" + str(f.relative_to(fake_pm / "visual_data")))
+    monkeypatch.setattr(fetch, "_open", lambda retries=10: zipfile.ZipFile(zpath))
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
+
+    def run(*args):
+        out = tmp_path / f"o{len(list(tmp_path.glob('o*')))}"
+        monkeypatch.setattr(sys, "argv", ["fetch.py", "--out", str(out), "--threads", "2", *args])
+        fetch.main()
+        import pandas as pd
+        return out, list(pd.read_csv(out / "sel.csv")["path"])
+    out, sel = run()
+    assert len(sel) == 4 and all((out / "visual_data" / p).exists() for p in sel)
+    assert len(run("--per-scenario", "1")[1]) == 2
+    assert len(run("--formats", "3x4+1R", "--pages", "1")[1]) == 4
+    assert len(run("--formats", "6x2")[1]) == 0
+    assert run("--ecgs", f"{SCEN[0]}:10")[1] == [f"{SCEN[0]}/e102_0.png"]
+    assert all(p.endswith("_0.png") for p in run("--id-parity", "even")[1])
+    a, b = run("--shard", "0", "--nshards", "2")[1], run("--shard", "1", "--nshards", "2")[1]
+    assert sorted(a + b) == sorted(sel) and not set(a) & set(b)
+    shutil.rmtree(tmp_path / "o0")
+
+
+def test_selector_fit(tmp_path, monkeypatch, capsys):
+    fit = _load("selector_fit", ROOT / "benchmarks" / "selector" / "fit.py")
+    rng = np.random.default_rng(0)
+    lines = []
+    for i in range(60):
+        good = rng.random() < 0.5                         # the network reading is better when its score is
+        fc = dict(score=0.5, quality=0.6)
+        fn = dict(score=0.5 + (0.2 if good else -0.2) + rng.normal(0, 0.02), quality=0.6)
+        lines.append(json.dumps(dict(features_classical=fc, features_network=fn, layout_classical="3x4+1",
+                                     layout_network="3x4+1" if i % 3 else "6x2", snr_classical=10.0,
+                                     snr_network=12.0 if good else 7.0, chosen="classical",
+                                     degradation=f"blur{i % 3}")))
+    lines.append(json.dumps(dict(features_classical=None, features_network={})))    # skipped
+    (tmp_path / "rows.jsonl").write_text("\n".join(lines))
+    monkeypatch.setattr(sys, "argv", ["fit.py", str(tmp_path / "rows.jsonl"), "--out", str(tmp_path / "sel.json")])
+    fit.main()
+    txt = capsys.readouterr().out
+    assert "60 pages" in txt and "oracle" in txt
+    m = json.loads((tmp_path / "sel.json").read_text())
+    X, names = fit.design(fit.load([tmp_path / "rows.jsonl"]), m["features"])
+    assert fit.predict(m, X).mean() > 0.3
+    assert m["coef"][m["features"].index("score")] > 0
+
+
+def test_score_and_decompose_probe_mains(tmp_path, monkeypatch, capsys):
+    sys.path.insert(0, str(ROOT / "benchmarks" / "topsol"))
+    import decompose_probe as DP
+    import score_probe as SP
+    probe = tmp_path / "probe"
+    (probe / "gt").mkdir(parents=True)
+    (probe / "test").mkdir()
+    from ecgdig.synth import render
+    pred = tmp_path / "pred"
+    pred.mkdir()
+    for k in range(2):
+        rng = np.random.default_rng(40 + k)
+        sig = synth_signals(rng)
+        img, _, meta = render(sig, rng, ppmm=6.0, degrade="none")
+        segs = [dict(lead=s["lead"], rhythm=s["i1"] - s["i0"] > 3000, t0=s["i0"] / 500, t1=s["i1"] / 500)
+                for s in meta["segments"]]
+        key = f"K{k}_00{k}"
+        np.savez(probe / "gt" / f"{key}.npz", signals=sig, segments=json.dumps(segs))
+        cv2.imwrite(str(probe / "test" / f"{key}.png"), img)
+        np.savez(pred / f"{key}.npz", leads=np.array(LEADS), signals=np.roll(sig, 3, 1) + 0.01)
+    monkeypatch.setattr(sys, "argv", ["score_probe.py", "--probe", str(probe), "--npz", str(pred),
+                                      "--out", str(tmp_path / "s.json"), "--variants", "K0,K1"])
+    SP.main()
+    s = json.loads((tmp_path / "s.json").read_text())["summary"]
+    assert s["K0"]["read"] == 1 and s["K0"]["snr"] > 15
+    monkeypatch.setattr(sys, "argv", ["score_probe.py", "--probe", str(probe), "--ecgdig", "--jobs", "1",
+                                      "--config", "synth=false", "--config", "pen=calibrate",
+                                      "--out", str(tmp_path / "e.json"), "--save-pred", str(tmp_path / "sp")])
+    SP.main()
+    e = json.loads((tmp_path / "e.json").read_text())["summary"]
+    assert e["K1"]["read"] == 1 and len(list((tmp_path / "sp").glob("*.npz"))) == 2
+    assert SP._read_ecgdig(("/nonexistent.png", {})) is None
+    monkeypatch.setattr(sys, "argv", ["decompose_probe.py", "--probe", str(probe), "--pred", str(pred),
+                                      "--out", str(tmp_path / "d.json"), "--variants", "K0"])
+    DP.main()
+    d = json.loads((tmp_path / "d.json").read_text())["summary"]
+    assert set(d) >= {"ceil10", "ceil20"}
+    capsys.readouterr()
