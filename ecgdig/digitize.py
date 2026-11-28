@@ -1022,6 +1022,33 @@ def _orient(arrs, R):
     """Pick the rotation (0/90/180/270) in which the traces are horizontal and the
     calibration pulses on the left."""
     rect, pap, D, B = arrs
+    # the evidence for each candidate rotation depends only on the binary map and the paper
+    # mask (and the switches): the orientation check reads a weak page again (and the winner a
+    # third time) from the same maps, so it is measured once per digitize() call
+    okey = (_image_key(B), _image_key(pap), float(R), _switch_values()) if _SCOPE[0] else None
+    if okey is not None and okey in _ORIENT_CACHE:
+        cands, scores, hard = _ORIENT_CACHE[okey]
+    else:
+        cands, scores, hard = _orient_evidence(B, pap, R)
+        if okey is not None:
+            _ORIENT_CACHE[okey] = (cands, list(scores), list(hard))
+    best, best_score = None, -1
+    for c, score in zip(cands, scores):
+        if score > best_score:
+            best, best_score = c, score
+
+    def rot(a, c):
+        if c is None:
+            return a
+        if a.dtype == bool:
+            return cv2.rotate(a.astype(np.uint8), c) > 0
+        return cv2.rotate(np.ascontiguousarray(a), c)
+    return _orient_decide(arrs, R, rect, pap, cands, scores, hard, best, rot)
+
+
+def _orient_evidence(B, pap, R):
+    """Candidate rotations and, for each, its score (pulses on the left + readable labels + the
+    T-wave tie-break) and its hard score (pulses + labels only)."""
     # traces = long structures (> 50 mm) in one direction; tall QRS do not exceed ~40 mm.
     # Close small breaks (thin/weak trace) before measuring.
     k = int(1.5 * R) | 1
@@ -1073,7 +1100,6 @@ def _orient(arrs, R):
                     n_ += 1
         return n_
 
-    best, best_score = None, -1
     scores, hard = [], []
     for c in cands:
         Bc, pc = rot(B, c), rot(pap, c)
@@ -1088,8 +1114,12 @@ def _orient(arrs, R):
             tq = _t_after_qrs(Bc, pk, ext_c, R)
             score += 0.9 * float(np.sign(tq)) if abs(tq) > 0.3 else 0.0
         scores.append(float(score))
-        if score > best_score:
-            best, best_score = c, score
+    return cands, scores, hard
+
+
+def _orient_decide(arrs, R, rect, pap, cands, scores, hard, best, rot):
+    """The rotation from the candidates' scores, the priors, a forced choice and the page
+    network; returns the rotated maps and the rotation (see _orient)."""
     if ORIENT_PRIOR[0] and cands[0] is None and best == cv2.ROTATE_180 and len(hard) == 2 and hard[1] <= hard[0]:
         # upside down only with more pulses or readable labels that way: the T wave alone
         # (wrong on ~1 page in 10) does not turn a photo over
@@ -1543,7 +1573,44 @@ def _resolve_row_xup(cfg: "Config") -> "Config":
     return dataclasses.replace(cfg, row_xup=max(1, xu))
 
 
+_SCOPE = [0]          # depth of nested digitize() calls (one page may be read several times)
+_PREP_CACHE = {}      # rectification, ink map and binarization of the current top-level call
+_ORIENT_CACHE = {}    # orientation evidence of the binary maps seen in the current call
+
+
+def _image_key(image):
+    """Content key of an input image (path or array), for the per-call caches."""
+    if isinstance(image, (str, bytes)) or hasattr(image, "__fspath__"):
+        return ("path", str(image))
+    import hashlib
+    a = np.ascontiguousarray(image)
+    return ("array", a.shape, str(a.dtype), hashlib.blake2b(a.data, digest_size=16).hexdigest())
+
+
+def _clear_scope_caches():
+    _PREP_CACHE.clear()
+    _ORIENT_CACHE.clear()
+    import sys as _sys
+    for name, attr in (("ecgdig.inkmodel", "_ROW_CACHE"), ("ecgdig.pagemodel", "_PRED_CACHE")):
+        mod = _sys.modules.get(name)
+        if mod is not None:
+            getattr(mod, attr).clear()
+
+
 def digitize(image, cfg: Config | None = None, return_debug: bool = False):
+    """Image -> signals (see _digitize_entry). The readings of one page made inside one call (with
+    and without a network, the two orientations) share their rectification and the networks'
+    outputs on the same input: computed once, kept until the call returns."""
+    _SCOPE[0] += 1
+    try:
+        return _digitize_entry(image, cfg, return_debug)
+    finally:
+        _SCOPE[0] -= 1
+        if _SCOPE[0] == 0:
+            _clear_scope_caches()
+
+
+def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False):
     """Image -> signals. When the 0 vs 180 degree choice was weak (no pulse or label to break
     the tie), the page is also read in the other orientation and the better layout wins:
     upside down, the limb leads do not close Einthoven/Goldberger and boundaries and labels
@@ -1728,10 +1795,45 @@ _PRE_USE = [False]       # reuse _PRE instead of rectifying and binarizing again
 _LAYOUT_ONLY = [False]   # stop right after choosing the layout (no signal extraction)
 
 
+def _switch_values():
+    """Values of the module switches the stages read (part of the per-call cache keys)."""
+    from . import extract as _ex, geometry as _geo, layout_engine as _le
+    return (_ROW_BEAT_RULE[0], _PULSE_RETRY[0], _PULSE_ROWS[0], RIGHT_ANCHOR[0], EXTRAP_CAP[0], PULSE_COL[0],
+            COL_GAP[0], _le.LIMB_LOG[0], _ex.ROW_CHAIN[0], _geo.GRID_MODEL[0])
+
+
+def _set_switches(cfg):
+    """Module switches that follow the Config (read by the stages below)."""
+    _ROW_BEAT_RULE[0] = cfg.row_beats
+    _PULSE_RETRY[0] = cfg.pulse_retry
+    _PULSE_ROWS[0] = cfg.pulse_rows
+    RIGHT_ANCHOR[0] = cfg.right_anchor
+    EXTRAP_CAP[0] = cfg.extrap_cap
+    PULSE_COL[0] = cfg.pulse_col
+    COL_GAP[0] = cfg.col_gap
+    from . import layout_engine as _le
+    _le.LIMB_LOG[0] = cfg.limb_log
+    NET_ORIENT[0] = cfg.page_model if cfg.page_model and cfg.page_orient else ""
+    from . import extract as _ex
+    _ex.ROW_CHAIN[0] = cfg.row_chain
+    from . import geometry as _geo
+    _geo.GRID_MODEL[0] = cfg.grid_model
+
+
 def _digitize_once(image, cfg: Config | None = None, return_debug: bool = False):
     cfg = _resolve_row_xup(cfg or Config())
     if _PRE_USE[0] and _PRE[0] is not None:
         return _digitize_core(*_PRE[0], return_debug)
+    _set_switches(cfg)
+    # the same page with the same preprocessing settings, already read in this call (page_select
+    # reads it with and without the page network): reuse its rectification and ink maps
+    pkey = (_image_key(image), cfg.R, cfg.ppmm, cfg.nonrigid, cfg.major_snap, cfg.fine_snap, cfg.paper_crop,
+            cfg.max_side, cfg.prewarp, cfg.grid_model, cfg.ink_model, cfg.ink_mix) if _SCOPE[0] else None
+    if pkey is not None and pkey in _PREP_CACHE:
+        ppmm_, rect, pap, D, B, glev, ginfo = _PREP_CACHE[pkey]
+        cfg = dataclasses.replace(cfg, ppmm=ppmm_)
+        _PRE[0] = (cfg, rect, pap, D, B, glev, ginfo)
+        return _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug)
     img = cv2.imread(image, cv2.IMREAD_COLOR) if isinstance(image, str) else image
     if img is None:
         raise FileNotFoundError(image)
@@ -1751,20 +1853,6 @@ def _digitize_once(image, cfg: Config | None = None, return_debug: bool = False)
         from .geometry import prewarp_quad
         img, _ = prewarp_quad(img)
     R = cfg.R
-    _ROW_BEAT_RULE[0] = cfg.row_beats
-    _PULSE_RETRY[0] = cfg.pulse_retry
-    _PULSE_ROWS[0] = cfg.pulse_rows
-    RIGHT_ANCHOR[0] = cfg.right_anchor
-    EXTRAP_CAP[0] = cfg.extrap_cap
-    PULSE_COL[0] = cfg.pulse_col
-    COL_GAP[0] = cfg.col_gap
-    from . import layout_engine as _le
-    _le.LIMB_LOG[0] = cfg.limb_log
-    NET_ORIENT[0] = cfg.page_model if cfg.page_model and cfg.page_orient else ""
-    from . import extract as _ex
-    _ex.ROW_CHAIN[0] = cfg.row_chain
-    from . import geometry as _geo
-    _geo.GRID_MODEL[0] = cfg.grid_model
     rect, pap, ginfo = rectify(img, R, cfg.ppmm, cfg.nonrigid, major_snap=cfg.major_snap,
                                fine_snap=cfg.fine_snap)
     D, glev = ink_map(rect, pap, R, return_grid_level=True)
@@ -1777,6 +1865,8 @@ def _digitize_once(image, cfg: Config | None = None, return_debug: bool = False)
         glev = 0.0 if cfg.ink_mix >= 1.0 else glev
     B = binarize(D, R, glev)
     _PRE[0] = (cfg, rect, pap, D, B, glev, ginfo)
+    if pkey is not None:
+        _PREP_CACHE[pkey] = (cfg.ppmm, rect, pap, D, B, glev, ginfo)
     return _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug)
 
 

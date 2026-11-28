@@ -27,8 +27,22 @@ def _session(path):
     return _SESS[path]
 
 
+_PRED_CACHE = {}   # (model, image, R) -> maps, for the readings of one digitize() call
+
+
 def predict(rect_bgr: np.ndarray, R: float, path: str):
-    """Maps at 4 px/mm: baseline (H, W), lead change (H, W), class probabilities (13, H, W)."""
+    """Maps at 4 px/mm: baseline (H, W), lead change (H, W), class probabilities (13, H, W).
+    Computed once per image within a digitize() call (the orientation check and the row
+    structure ask for the same page)."""
+    from .inkmodel import _array_key
+    key = (path, _array_key(rect_bgr), float(R))
+    hit = _PRED_CACHE.get(key)
+    if hit is None:
+        hit = _PRED_CACHE[key] = _predict(rect_bgr, R, path)
+    return tuple(m.copy() for m in hit)
+
+
+def _predict(rect_bgr, R, path):
     import cv2
     f = S_MM / R
     im = cv2.resize(rect_bgr, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)

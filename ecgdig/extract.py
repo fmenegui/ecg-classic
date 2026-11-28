@@ -835,43 +835,43 @@ def viterbi_track(runs, base, R, w_base=0.004, c_gap=1.0, others=(), lw=None, w_
     _we = float(w_edge)
     _rigid = rigid
 
-    def trans(pt, pb, pc, t, b, c, i=None):
-        g = max(0.0, t - pb, pt - b) / R
-        g0 = g
-        if g > 0.2 and cs_br is not None and i is not None and i < cs_br.shape[1]:
-            # empty vertical interval between the segments
-            y0, y1 = (int(pb) + 1, int(t)) if t > pb else (int(b) + 1, int(pt))
-            y0, y1 = max(0, y0), min(Hb, y1)
-            if y1 > y0:
-                # low quantile along the gap: a weak trace is continuous; scan stains/dots
-                # have holes (the mean alone went through dark stains)
-                ev = float(cs_br[y0:y1, i].min()) / bridge_ref
-                if ev > 0.35:
-                    g *= max(0.05, 1.0 - (ev - 0.35) / 0.35)
-        # EDGE continuity: in a pen-drawn trace, from one column to the next at least one of
-        # the edges (top/bottom) moves little; a letter stuck to the trace (label crossed by
-        # an R) sits in the middle and breaks both
-        # (steep trace: the whole segment translates from one column to the next, both edges
-        # move together; only a stuck letter changes top and bottom unevenly)
-        ed = min(abs(t - pt), abs(b - pb))
-        if _rigid and g0 == 0.0:  # only with overlap: the same trace continuing
-            ed = min(ed, abs((t - pt) - (b - pb)))
-        return 2.0 * g + 0.5 * g * g + 0.02 * abs(c - pc) / R + _we * ed / R
-
     # arithmetic on Python scalars (float/int): same IEEE values, without the cost of NumPy
     # scalars in every sum
     prev_states = [(base, base, base)]
     prev_cost = [0.0]
     last_cost = prev_cost
+    # the transition cost of trans() written out in the loop (same expressions in the same order,
+    # so the same floating-point values): the function call per (segment, previous segment) pair
+    # was half of the tracker's time
+    has_br = cs_br is not None
+    n_br = cs_br.shape[1] if has_br else 0
     for i in range(n):
         col = runs[i]
         cs = []
         bk = []
+        br_col = cs_br[:, i] if (has_br and i < n_br) else None
         for (t, b, c, m) in col:
             best, arg = INF, -1
             k = 0
             for (pt, pb, pc) in prev_states:
-                v = prev_cost[k] + trans(pt, pb, pc, t, b, c, i)
+                g = max(0.0, t - pb, pt - b) / R
+                g0 = g
+                if g > 0.2 and br_col is not None:
+                    # empty vertical interval between the segments: its weakest ink along the
+                    # gap (a weak trace is continuous; scan stains and dots have holes)
+                    y0, y1 = (int(pb) + 1, int(t)) if t > pb else (int(b) + 1, int(pt))
+                    y0, y1 = max(0, y0), min(Hb, y1)
+                    if y1 > y0:
+                        ev = float(br_col[y0:y1].min()) / bridge_ref
+                        if ev > 0.35:
+                            g *= max(0.05, 1.0 - (ev - 0.35) / 0.35)
+                # EDGE continuity: from one column to the next at least one edge of a pen trace
+                # moves little; a letter stuck to the trace breaks both. A steep stroke (rigid)
+                # translates as a whole: both edges move together
+                ed = min(abs(t - pt), abs(b - pb))
+                if _rigid and g0 == 0.0:
+                    ed = min(ed, abs((t - pt) - (b - pb)))
+                v = prev_cost[k] + (2.0 * g + 0.5 * g * g + 0.02 * abs(c - pc) / R + _we * ed / R)
                 if v < best:
                     best, arg = v, k
                 k += 1

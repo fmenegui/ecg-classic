@@ -43,12 +43,23 @@ def _font_paths():
     return out
 
 
-def _norm(mask: np.ndarray, width: int | None = None) -> np.ndarray:
-    """Tight crop -> height TH (proportional or forced width), smoothed, zero mean / unit norm."""
+def _crop(mask: np.ndarray):
+    """Tight crop of a binary mask as float32, or None when it is empty."""
     ys, xs = np.nonzero(mask)
     if len(ys) == 0:
         return None
-    m = mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1].astype(np.float32)
+    return mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1].astype(np.float32)
+
+
+def _norm(mask: np.ndarray, width: int | None = None) -> np.ndarray:
+    """Tight crop -> height TH (proportional or forced width), smoothed, zero mean / unit norm."""
+    return _norm_crop(_crop(mask), width)
+
+
+def _norm_crop(m, width=None):
+    """_norm of an already cropped mask (classify_word crops a word once for all widths)."""
+    if m is None:
+        return None
     h, w = m.shape
     W = width or max(1, int(round(TH * w / h)))
     r = cv2.resize(m, (W, TH), interpolation=cv2.INTER_AREA)
@@ -105,21 +116,37 @@ def classify_word(mask: np.ndarray) -> dict:
         if fill > 0.5:
             return {"I": float(min(1.0, 0.5 + fill / 2))}
     best = {}
-    cache = {}
-    for i, (txt, canon, asp, m) in enumerate(templates()):
-        W = max(4, int(round(TH * asp)))
-        if W not in cache:
-            cache[W] = _norm(mask, W)
-        a = cache[W]
-        b = _tvec(i, W)
-        if a is None or b is None:
+    crop = _crop(mask)
+    # correlation with every template, one array product per template width (the same float32
+    # sums as one template at a time: each template's sum runs over its own contiguous block)
+    ncc = {}
+    for W, (ids, stack) in _template_groups().items():
+        a = _norm_crop(crop, W)
+        if a is None:
             continue
-        ncc = float((a * b).sum())
+        v = (stack * a).sum(axis=(1, 2))
+        for j, i in enumerate(ids):
+            ncc[i] = float(v[j])
+    for i, (txt, canon, asp, m) in enumerate(templates()):
+        if i not in ncc:
+            continue
         pen = np.exp(-abs(np.log(asp_c / asp)) / 0.35)
-        sc = max(0.0, ncc) * pen
+        sc = max(0.0, ncc[i]) * pen
         if sc > best.get(canon, 0.0):
             best[canon] = sc
     return best
+
+
+@lru_cache(maxsize=1)
+def _template_groups():
+    """{width: (template indices, stacked normalized templates)} for classify_word."""
+    groups = {}
+    for i, (_, _, asp, _) in enumerate(templates()):
+        W = max(4, int(round(TH * asp)))
+        b = _tvec(i, W)
+        if b is not None:
+            groups.setdefault(W, []).append((i, b))
+    return {W: ([i for i, _ in v], np.stack([b for _, b in v])) for W, v in groups.items()}
 
 
 def find_words(text_mask: np.ndarray, R: float, min_h_mm=1.4, max_h_mm=8.0):

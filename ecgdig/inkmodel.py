@@ -43,12 +43,32 @@ def predict(rect_bgr: np.ndarray, model_path: str, tile: int = 512, margin: int 
     return out
 
 
+_ROW_CACHE = {}    # (model, image, strip) -> output, for the readings of one digitize() call
+
+
+def _array_key(a):
+    import hashlib
+    a = np.ascontiguousarray(a)
+    return a.shape, str(a.dtype), hashlib.blake2b(a.data, digest_size=16).hexdigest()
+
+
 def predict_row(rect_bgr: np.ndarray, yc: float, model_path: str, h: int = 512, xup: int = 1):
     """Row network: coverage (0..1) of the trace of the row whose baseline is near y = yc, in a
     strip of height h centred there. Returns (y0, P) with P of shape (h, W * xup) and y0 the
     strip's first image row (may be negative: the strip is padded with the image's edge).
     xup > 1: the strip is stretched horizontally by xup before the network (a network trained on
-    stretched strips, hybrid/rowgen.py); column j of P is at image x = (j + 0.5) / xup - 0.5."""
+    stretched strips, hybrid/rowgen.py); column j of P is at image x = (j + 0.5) / xup - 0.5.
+    The same strip of the same image is read once per digitize() call (the cache is emptied when
+    the call returns): page_select reads a page with and without the page network, and both
+    readings usually find the same rows."""
+    key = (model_path, _array_key(rect_bgr), int(round(yc)), h, xup, bool(ROW_FLIP_TTA[0]), ROW_TILE, ROW_TILE_PAD)
+    hit = _ROW_CACHE.get(key)
+    if hit is None:
+        hit = _ROW_CACHE[key] = _predict_row(rect_bgr, yc, model_path, h, xup)
+    return hit[0], hit[1].copy()
+
+
+def _predict_row(rect_bgr, yc, model_path, h, xup):
     sess = _session(model_path)
     H, W = rect_bgr.shape[:2]
     y0 = int(round(yc)) - h // 2
