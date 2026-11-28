@@ -34,16 +34,23 @@ def blur_sigma(gray: np.ndarray) -> float:
 
 
 def _wiener(ch: np.ndarray, sigma: float, k: float) -> np.ndarray:
+    """Wiener deconvolution of one channel by a Gaussian of `sigma` px, in single precision:
+    numpy's complex128 FFT of a 6,960 x 4,640 padded page needed ~0.5 GB per array and broke the
+    7 GB per-image cap on PM-ECG-ID's padding pages (Nov 28, 134 pages failed)."""
+    from scipy import fft as sfft
     H, W = ch.shape
     pad = int(3 * sigma) + 4
-    x = cv2.copyMakeBorder(ch, pad, pad, pad, pad, cv2.BORDER_REFLECT)
+    x = cv2.copyMakeBorder(np.ascontiguousarray(ch, dtype=np.float32), pad, pad, pad, pad, cv2.BORDER_REFLECT)
     h, w = x.shape
-    fy = np.fft.fftfreq(h)[:, None]
-    fx = np.fft.rfftfreq(w)[None, :]
-    G = np.exp(-2 * (math.pi * sigma) ** 2 * (fx ** 2 + fy ** 2))
-    X = np.fft.rfft2(x)
-    Y = X * G / (G * G + k)
-    y = np.fft.irfft2(Y, s=(h, w))
+    fy = np.fft.fftfreq(h).astype(np.float32)[:, None]
+    fx = np.fft.rfftfreq(w).astype(np.float32)[None, :]
+    G = np.exp(np.float32(-2 * (math.pi * sigma) ** 2) * (fx * fx + fy * fy))
+    G /= (G * G + np.float32(k))
+    X = sfft.rfft2(x)
+    del x
+    X *= G
+    del G
+    y = sfft.irfft2(X, s=(h, w))
     return y[pad:pad + H, pad:pad + W]
 
 

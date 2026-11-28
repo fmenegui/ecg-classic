@@ -30,3 +30,11 @@ def test_blur_measured_and_deconvolved():
     assert info["deconvolved"]
     # deconvolution steepens the edges again
     assert blur_sigma(out.mean(2)) < blur_sigma(b.mean(2))
+
+
+def test_wiener_single_precision():
+    """The deconvolution runs in float32 (complex128 broke the 7 GB cap on padded pages)."""
+    from ecgdig import restore
+    ch = np.random.default_rng(0).random((120, 160)).astype(np.float32) * 255
+    y = restore._wiener(ch, 2.5, 0.1)
+    assert y.dtype == np.float32 and y.shape == ch.shape and np.isfinite(y).all()
