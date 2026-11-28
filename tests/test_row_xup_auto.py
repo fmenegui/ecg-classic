@@ -18,3 +18,8 @@ def test_sidecar_and_meta(tmp_path):
     (tmp_path / "row.json").write_text(json.dumps({"xup": 1}))
     assert _resolve_row_xup(Config(row_model=str(m))).row_xup == 1      # <model>.json wins
     assert _resolve_row_xup(Config(row_model=str(m), row_xup=2)).row_xup == 2   # explicit wins
+
+
+def test_row_flip_tta_flag_exists():
+    from ecgdig import inkmodel
+    assert inkmodel.ROW_FLIP_TTA == [False]   # off by default; on via ECGDIG_FLAGS="inkmodel.ROW_FLIP_TTA=True"

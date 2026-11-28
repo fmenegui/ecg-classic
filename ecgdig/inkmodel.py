@@ -70,10 +70,30 @@ def predict_row(rect_bgr: np.ndarray, yc: float, model_path: str, h: int = 512, 
             a = b
     else:
         lg = _run_strip(sess, strip)
+    if ROW_FLIP_TTA[0]:
+        # left-right flip TTA (Kaggle 2nd, 3rd, 8th: +0.15-0.3 dB): the mirrored strip read and
+        # mirrored back, logits averaged; cancels a directional bias of the trace position
+        lf = _run_tiled(sess, strip[:, ::-1]) if (xup > 1 and Wx > ROW_TILE + 2 * ROW_TILE_PAD) \
+            else _run_strip(sess, np.ascontiguousarray(strip[:, ::-1]))
+        lg = 0.5 * (lg + lf[:, ::-1])
     return y0, (1.0 / (1.0 + np.exp(-lg))).astype(np.float32)
 
 
 ROW_TILE, ROW_TILE_PAD = 2048, 256
+ROW_FLIP_TTA = [False]
+
+
+def _run_tiled(sess, strip):
+    strip = np.ascontiguousarray(strip)
+    h, Wx = strip.shape[:2]
+    lg = np.empty((h, Wx), np.float32)
+    a = 0
+    while a < Wx:
+        b = min(Wx, a + ROW_TILE)
+        ta, tb = max(0, a - ROW_TILE_PAD), min(Wx, b + ROW_TILE_PAD)
+        lg[:, a:b] = _run_strip(sess, strip[:, ta:tb])[:, a - ta:b - ta]
+        a = b
+    return lg
 
 
 def _run_strip(sess, strip):
