@@ -16,6 +16,7 @@ from ecgdig.synth import render, synth_signals
 
 sys.path.insert(0, os.path.dirname(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+pytestmark = pytest.mark.slow  # reads ~70 pages
 LITFL = os.path.join(ROOT, "benchmarks", "litfl", "images")
 
 

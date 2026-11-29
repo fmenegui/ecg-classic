@@ -33,6 +33,13 @@ CASES = [
     ("syn_restore", ("synth", 12, "3x4+1", "medium", 3.0), {"restore": "classical"}, ""),
     ("litfl_0002", ("litfl", "0002"), {}, ""),
     ("litfl_0081", ("litfl", "0081"), {}, ""),
+    ("syn_3x4p2_light", ("synth", 18, "3x4+2", "light"), {}, ""),
+    ("syn_6x2p1_med", ("synth", 19, "6x2+1", "medium"), {}, ""),
+    ("syn_3x1_limb", ("synth", 20, "3x1-limb", "light"), {}, ""),
+    ("syn_rot180", ("synth", 21, "3x4+1", "light", 0.0, "rot180"), {}, ""),
+    ("syn_fixed_axis", ("synth", 22, "3x4+1", "medium"), {"speed": 25.0, "gain": 10.0, "layout": "3x4+1"}, ""),
+    ("litfl_0017", ("litfl", "0017"), {}, ""),
+    ("litfl_0050", ("litfl", "0050"), {}, ""),
     ("tiny_row_syn", ("synth", 12, "3x4+1", "medium"), {"row_model": "{tiny}/row.onnx"}, "tiny"),
     ("tiny_row_litfl", ("litfl", "0002"), {"row_model": "{tiny}/row.onnx"}, "tiny"),
     (
@@ -70,10 +77,12 @@ def page(spec):
         rng = np.random.default_rng(seed)
         sig = synth_signals(rng)
         img, _, _ = render(sig, rng, degrade=degrade, layout=layout)
-        if len(spec) > 4:  # extra Gaussian blur (px), for the restoration path
+        if len(spec) > 4 and spec[4]:  # extra Gaussian blur (px), for the restoration path
             import cv2
 
             img = cv2.GaussianBlur(img, (0, 0), spec[4])
+        if len(spec) > 5 and spec[5] == "rot180":  # upside down: the orientation check
+            img = np.ascontiguousarray(img[::-1, ::-1])
         return img
     import cv2
 
