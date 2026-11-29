@@ -36,7 +36,9 @@ reads that as page shear.
   (none created); layout 91.2 → 92.2% (0056 and 0070 regain their rhythm strip).
 - With truth: PM dev (300 ECGs, 5%) **11.42 → 11.77 dB (+0.35)**, digital +0.84, perspective
   +0.72, phones +1.0 to +1.4, crumpled −0.37; Kaggle dev (540, 6.1%) 19.46 → 19.53, holdout
-  18.97 → 18.97. Whole-database pair running (PM 46164959692, Kaggle 46164962660).
+  18.97 → 18.97. Whole databases (PM 46164959692, Kaggle 46164962660; both stopped at the 6 h
+  job limit): PM **+0.26 dB on 3,283 ECGs (54.7%)**, 56-scenario mean 11.83 → 12.01; Kaggle
+  **+0.03 on 3,510 images (39.9%)**, holdout +0.02. Candidate default (owner's ok pending).
 
 A registration that helps must use evidence that does not depend on morphology: the closure
 itself (shift each row to minimise I − II + III and aVR + aVL + aVF and to match the rhythm
