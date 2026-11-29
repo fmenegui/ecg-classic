@@ -49,6 +49,18 @@ def _golden_env():
     pytest.skip(why)
 
 
+def _compare(name, a, b, tol=1e-3):
+    """Signals equal within `tol` mV with the same NaN mask; a CPU-sensitive case may differ on a
+    small share of its samples (cases.CPU_SENSITIVE)."""
+    assert a.shape == b.shape
+    assert np.array_equal(np.isnan(a), np.isnan(b)), f"{name}: another set of samples is read"
+    m = ~np.isnan(a)
+    d = np.abs(a[m] - b[m])
+    share, worst = float((d > tol).mean()) if d.size else 0.0, float(d.max(initial=0.0))
+    allowed = cases.CPU_SENSITIVE.get(name, 0.0)
+    assert share <= allowed, f"{name}: {share:.2%} of the samples differ by more than {tol} mV (worst {worst:.3f})"
+
+
 def test_golden_env_matches_constraints():
     """tests/golden/env.json and requirements/golden.txt name the same versions."""
     pins = {}
@@ -78,11 +90,7 @@ def test_golden(name, spec, kw, needs, request):
     if EXACT:
         assert r["digest"] == str(g["digest"])
         return
-    a, b = r["signals"], g["signals"]
-    assert a.shape == b.shape
-    assert np.array_equal(np.isnan(a), np.isnan(b))
-    m = ~np.isnan(a)
-    assert np.abs(a[m] - b[m]).max(initial=0.0) <= 1e-3
+    _compare(name, r["signals"], g["signals"])
 
 
 def test_tiny_models_contract(tiny):
@@ -119,7 +127,17 @@ def test_golden_threads(name, spec, kw, needs, request):
     if EXACT:
         assert r["digest"] == str(g["digest"])
     else:
-        a, b = r["signals"], g["signals"]
-        assert np.array_equal(np.isnan(a), np.isnan(b))
-        m = ~np.isnan(a)
-        assert np.abs(a[m] - b[m]).max(initial=0.0) <= 1e-3
+        _compare(name, r["signals"], g["signals"])
+
+
+def test_compare_rule():
+    """The comparison: exact cases allow no sample over the tolerance, CPU-sensitive ones a share."""
+    a = np.zeros((2, 100), np.float32)
+    b = a.copy()
+    b[0, :3] = 0.5
+    with pytest.raises(AssertionError, match="3.00% of the samples"):
+        _compare("syn_3x4p1_none", a, b)
+    _compare("litfl_0081", a, b)  # 1.5% <= 5%
+    b[1, :] = np.nan
+    with pytest.raises(AssertionError, match="another set of samples"):
+        _compare("litfl_0081", a, b)

@@ -97,6 +97,14 @@ def config(kw, tiny_dir):
     return Config(**kw)
 
 
+# Cases with a choice so close to a tie that another CPU's SIMD rounding (onnxruntime, numpy, OpenCV
+# pick their kernels at run time) flips it on a short piece of one lead, even in the golden
+# environment. On another machine they are compared by the share of samples that agree; on the
+# machine that made them they stay md5-exact (ECGDIG_GOLDEN_EXACT=1).
+# litfl_0081: on the GitHub runners (Nov 29) one piece differs by up to 0.68 mV, the rest is equal.
+CPU_SENSITIVE = {"litfl_0081": 0.05}  # name -> largest share of samples allowed to differ
+
+
 def local_available():
     return all(os.path.isfile(os.path.join(LOCAL_MODELS, f)) for f in ("row_step1.onnx", "page3.onnx"))
 

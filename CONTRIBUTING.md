@@ -34,7 +34,8 @@ at it (`docs/infrastructure.md` says where the runs that made them keep their ar
 - **Golden outputs** (`tests/golden/`): the signals of 23 fixed cases, for one set of library
   versions (`requirements/golden.txt`, recorded in `tests/golden/env.json`): OpenCV 5.0 → 5.1 alone
   moves them by up to 2.3 mV. In that environment they must stay the same: within 1e-3 mV on any
-  CPU, md5-exact on the same machine (`make golden-exact`); elsewhere the golden tests skip and
+  CPU (a case whose choice is a near tie, listed in `cases.CPU_SENSITIVE`, may differ on a few
+  percent of its samples on another CPU), md5-exact on the same machine (`make golden-exact`); elsewhere the golden tests skip and
   name the differing versions (CI sets `ECGDIG_GOLDEN_REQUIRE_ENV=1`, which turns that into a
   failure). Regenerate them (`python tests/golden/make_golden.py --local`) only for a deliberate
   change of the reading, and say so in the commit; to move to new library versions, update
