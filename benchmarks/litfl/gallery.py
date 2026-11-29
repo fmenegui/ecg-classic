@@ -22,7 +22,8 @@ checks are computed for every method from its output:
 
 RUN_DIR is the --out of benchmarks/litfl/run.py (results.json, img/, sig/); DIR holds <id>.npz with
 `signals` (12 x 5000, 500 Hz, NaN where nothing was read) and optionally `layout`. Writes
-index.html (English), index.pt.html (Portuguese), summary.json and img/<method>/<id>.jpg|png;
+index.html (English), index.pt.html (Portuguese), summary.json, img/<method>/<id>.jpg|png and
+img/not-read.png;
 opens from disk.
 """
 
@@ -91,6 +92,7 @@ METHODS = {  # key -> (label, short description per language)
     ),
 }
 
+NOT_READ = "img/not-read.png"  # one shared picture for every page a method did not read
 OED_LAYOUTS = {"standard_3x4": "3x4", "standard_3x4_with_r1": "3x4+1", "standard_3x4_with_r3": "3x4+3"}
 
 T = {
@@ -318,7 +320,7 @@ def load_ecgdig(run_dir, ref, key, out_img):
             src = run_dir / (r.get("image") or f"img/{pid}.jpg")
             if src.exists():
                 save_jpg(cv2.imread(str(src)), out_img / key / f"{pid}.jpg")
-                it["img"] = f"{pid}.jpg"
+                it["img"] = f"img/{key}/{pid}.jpg"
             chk = r.get("check", {})
             it.update(
                 layout=r.get("layout"),
@@ -334,8 +336,7 @@ def load_ecgdig(run_dir, ref, key, out_img):
                 sec=r.get("seconds"),
             )
         else:
-            save_png8(render_signals(None, "not read"), out_img / key / f"{pid}.png")
-            it.update(cov=_unread_cov(entry), checks={}, img=f"{pid}.png")
+            it.update(cov=_unread_cov(entry), checks={}, img=NOT_READ)
         items[pid] = it
     return items
 
@@ -368,8 +369,11 @@ def load_npz(d, ref, key, out_img, layout_map=None):
             it.update(cov=_unread_cov(entry))
             if layout_map is not None and entry.get("layout"):
                 it["checks"]["layout"] = False
-        save_png8(render_signals(sig, "not read"), out_img / key / f"{pid}.png")
-        it["img"] = f"{pid}.png"
+        if sig is not None:
+            save_png8(render_signals(sig, ""), out_img / key / f"{pid}.png")
+            it["img"] = f"img/{key}/{pid}.png"
+        else:
+            it["img"] = NOT_READ
         items[pid] = it
     return items
 
@@ -477,7 +481,7 @@ function card(pid,it){
   const st=it.layout!==undefined||it.speed!==undefined?`<table><tr><th></th><th>${S.got}</th><th>${S.ref}</th><th></th></tr>
    ${row(S.layout_s,it.layout??S.none,ref.layout??S.none,'layout')}
    ${it.speed!==undefined?row(S.rhythm_s,(it.rhythm||[]).join(' ')||'∅',(ref.rhythm||[]).join(' ')||'∅','rhythm')+row(S.speed,it.speed+' mm/s',ref.speed+' mm/s','speed')+row(S.duration,it.duration+' s',ref.duration+' s','duration')+row(S.gain,(it.gains||[]).join('/')+' mm/mV',(ref.gain||[]).join('/')+' mm/mV','gain'):''}</table>`:'';
-  return `<article class="card ${failed(it)?'fail':''}"><img loading="lazy" src="img/${cur}/${it.img}" alt="${esc(pid)}" data-z>
+  return `<article class="card ${failed(it)?'fail':''}"><img loading="lazy" src="${it.img}" alt="${esc(pid)}" data-z>
    <div class="body"><div class="top"><span class="id">${pid}</span><span class="pill ${failed(it)?'bad':'ok'}">${!it.read?S.notread:failed(it)?S.fail:'OK'}</span><span class="dx">${esc((ref.dx||[]).join(', '))}</span></div>
    ${st}<div class="sig"><span>${S.coverage.split(' (')[0]} <b>${fmtP(it.cov)}</b></span><span>Einthoven <b>${fmtN(it.limb)}</b></span><span>Goldberger <b>${fmtN(it.gold)}</b></span>${it.dup!=null?`<span>${S.dup.split(' (')[0]} <b>${fmtN(it.dup)}</b></span>`:''}${it.sec?`<span><b>${fmtN(it.sec,1)} s</b></span>`:''}</div>
    <div class="src"><a href="${esc(ref.url)}" target="_blank" rel="noopener">${S.open}</a></div></div></article>`;
@@ -578,6 +582,7 @@ def main():
             sources[key] = src[0]
         print(key, json.dumps(methods[-1]["summary"]), flush=True)
     a.out.mkdir(parents=True, exist_ok=True)
+    save_png8(render_signals(None, "not read"), a.out / NOT_READ)
     write_page(a.out / "index.html", "en", methods, ref, sources)
     write_page(a.out / "index.pt.html", "pt", methods, ref, sources)
     (a.out / "summary.json").write_text(json.dumps({m["key"]: m["summary"] for m in methods}, indent=1) + "\n")

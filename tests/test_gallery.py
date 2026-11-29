@@ -103,8 +103,9 @@ def test_gallery_end_to_end(tmp_path):
     assert S["oed"]["read"] == 1 and S["oed"]["layout"] == [0.5, 2]  # 0000 right, 0001 not read
     assert S["oed"]["limb"][0] > 0.5  # III is noise
     assert S["oed"]["speed"] == [None, 0]  # it reports no speed
-    for m, pid, ext_ in (("classical", "0000", "jpg"), ("oed", "0000", "png"), ("oed", "0001", "png")):
+    for m, pid, ext_ in (("classical", "0000", "jpg"), ("oed", "0000", "png")):
         assert (out / "img" / m / f"{pid}.{ext_}").is_file()
+    assert not (out / "img" / "oed" / "0001.png").exists() and (out / "img" / "not-read.png").is_file()
     for page in ("index.html", "index.pt.html"):
         html = (out / page).read_text()
         assert "const DATA=" in html and "Open-ECG-Digitizer" in html
