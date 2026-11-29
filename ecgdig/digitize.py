@@ -52,9 +52,14 @@ class Config:
     fill_limb: bool = False  # rebuild limb leads where possible
     ppmm: float | None = None  # px/mm of the original image, if known (DPI/25.4)
     pen: str = "measure"  # horizontal pen width: measure | calibrate | isotropic
-    # beat registration only corrects shear above this (mm at 25 mm/s): the QRS instant
-    # differs between leads for physiological reasons (p90 ~12 ms), which mimics a shear of
-    # up to ~0.5 mm; below that the registration hurts more than it helps
+    # beat registration across rows (a time shear per row from the QRS instants of a quick
+    # trace). Off by default since Nov 29: the QRS instant differs between leads by morphology
+    # (R upstroke in one, S downstroke in another), and on real pages the registration added a
+    # shear instead of removing one (LITFL 0002: I 24 ms late, III 32 ms early). Whole databases
+    # without it: PM-ECG-ID +0.26 dB (3,283 ECGs), Kaggle +0.03 dB (3,510 images)
+    row_register: bool = False
+    # with row_register: only correct a shear above this (mm at 25 mm/s); the QRS instant differs
+    # between leads for physiological reasons (p90 ~12 ms), which mimics up to ~0.5 mm
     reg_min_shift_mm: float = 0.65
     # non-flat paper: "poly" (global cubic polynomial), "cell" (+ local field on 5 mm cells,
     # follows creases and folds) or "none"
@@ -2345,14 +2350,17 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     # beat registration: quick trace of each full row -> QRS -> affine per row
     xq0 = max(0, int(x0 - 2 * R))
     qfull = _row_quick_trace(B, D, rows, R, xq0, span_px + 4 * R, full=True)
-    qtr = [float(y) - q["cen"] for y, q in zip(rows, qfull)]
-    reg = _register_rows(
-        [_beats(t, xq0, R) for t in qtr],
-        R,
-        span_px,
-        rows=rows,
-        min_shift_px=cfg.reg_min_shift_mm * R * max(1.0, speed / 25.0),
-    )
+    if cfg.row_register:
+        qtr = [float(y) - q["cen"] for y, q in zip(rows, qfull)]
+        reg = _register_rows(
+            [_beats(t, xq0, R) for t in qtr],
+            R,
+            span_px,
+            rows=rows,
+            min_shift_px=cfg.reg_min_shift_mm * R * max(1.0, speed / 25.0),
+        )
+    else:
+        reg = (np.zeros(len(rows)), np.ones(len(rows)))
     xlr, _, wkr = _edge_rows(D, B, rows, ext, pulses, half, lev0, R, lw0 / 2, return_weak=True)
     x0_r, sc_r = _row_time_maps(
         rows, xlr, lw0 / 2, x0, R, reg, weak=wkr, both_sided=getattr(_vote_x0, "both_sided", True)
