@@ -129,26 +129,35 @@ See [`solution-writeup/hybrid.md`](solution-writeup/hybrid.md).
 | Fusion | confidence-weighted mean of repeated copies; least-squares projection onto I − II + III = 0 and aVR + aVL + aVF = 0, with occluded samples absorbing the correction |
 | Quality | per-lead and per-page score without ground truth (`res["quality"]`) |
 
-## Benchmarks and tests
+## Benchmarks, tests and development
 
 ```bash
-pip install -e . pytest pytest-cov onnx onnxruntime matplotlib    # + torch, segmentation-models-pytorch for the training tests
-pytest -q tests --cov                               # 237 tests, 89% line coverage (~25 min on 2 vCPU; with pytest-xdist use -n 2 --dist loadgroup and ~4 GB per worker)
-ECGDIG_GOLDEN_EXACT=1 pytest -q tests/test_golden.py   # the readings of 16 fixed cases, md5-exact (same machine)
+pip install -e ".[hybrid,bench,dev]"      # + ".[train]" (torch) for the training scripts; then: pre-commit install
+make lint                                 # ruff lint + format check (also a pre-commit hook and a CI job)
+make test-fast                            # everything but the slow sweeps and trainings (~8 min on 2 vCPU)
+make test                                 # the whole suite: 275 tests (~25 min on 2 vCPU)
+make golden-exact                         # the readings of 23 fixed cases, md5-exact (the check for speed-ups)
+make coverage                             # line coverage with the missing lines (89% of 10.9k lines)
 python -m ecgdig.synth data/test 15 heavy 3x4+1     # synthetic pages with ground truth
 python -m ecgdig.evaluate data/test                 # SNR per image and per lead
 ```
 
-What the tests cover: unit tests of the stages on hand-built inputs; functional tests that read
-synthetic pages with exact ground truth under every `Config` switch, eight page transforms, every
-layout of the library and real LITFL pages; the optional networks as tiny ONNX stand-ins
-(`tests/tinymodels.py`) or oracle predictors; every training script for two CPU steps with its ONNX
-export; the evaluators, the kit and the Kaggle kernel end to end on fake databases; the
-infrastructure rules. **`tests/test_golden.py`** stores the signals of 16 fixed cases (synthetic,
-LITFL, restoration, tiny networks, and the trained default networks where `ECGDIG_GOLDEN_MODELS`
-has them): a speed-up or clean-up must keep them (CI: within 1e-3 mV; `ECGDIG_GOLDEN_EXACT=1`:
-md5). Only a deliberate change of the reading regenerates them (`python tests/golden/make_golden.py
---local`), said in the commit.
+What the tests cover: unit tests of the stages on hand-built inputs; **reference implementations**
+that every optimised function must match (`tests/test_equivalence.py`); **property-based tests**
+(hypothesis: the Einthoven projection, both metrics, the isotonic helpers, the layout library, the
+row decoder); functional tests that read synthetic pages with exact ground truth under every
+`Config` switch, eight page transforms, every layout of the library and real LITFL pages; the
+optional networks as tiny ONNX stand-ins (`tests/tinymodels.py`) or oracle predictors; every
+training script for two CPU steps with its ONNX export; the evaluators, the kit and the Kaggle
+kernel end to end on fake databases; the per-call caches (`tests/test_scope.py`,
+`tests/test_caches.py`); the infrastructure rules. **`tests/test_golden.py`** stores the signals
+of 23 fixed cases (synthetic layouts and degradations, upside-down, restoration, LITFL, tiny
+networks, and the trained default networks where `ECGDIG_GOLDEN_MODELS` has them), also read with
+`threads=3`: a speed-up or clean-up must keep them (CI: within 1e-3 mV; `make golden-exact`: md5).
+Only a deliberate change of the reading regenerates them (`python tests/golden/make_golden.py
+--local`), said in the commit. CI (`.github/workflows/tests.yml`): lint, the suite on Python 3.10
+and 3.12 with a coverage floor, and the training scripts with torch CPU. How to contribute:
+[`CONTRIBUTING.md`](CONTRIBUTING.md); release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
 - [`benchmarks/pmcardio/`](benchmarks/pmcardio/): PM-ECG-ID, locally on a sample or the whole database on GitHub Actions, with ablation switches.
 - [`benchmarks/physionet/`](benchmarks/physionet/): Kaggle PhysioNet training images, with an oracle error decomposition and an HTML report.

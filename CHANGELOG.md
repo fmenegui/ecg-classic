@@ -1,0 +1,35 @@
+# Changelog
+
+Notable changes of the package and of the repository. Every experiment and its numbers are in
+[`docs/experiments-log.md`](docs/experiments-log.md); the write-ups in
+[`solution-writeup/`](solution-writeup/) carry their own changelog.
+
+## 0.2.0 (2026-11-29)
+
+The reading is unchanged (golden md5 identical on every case; A/B on the development sets in
+`docs/experiments-log.md` §10).
+
+- **Speed.** Per-call caches (`ecgdig/scope.py`): the readings of one page made inside one
+  `digitize()` call share the rectification and ink maps, the row and page networks' outputs, the
+  orientation evidence, the column alignment, the label and speed OCR, the paper mask and the pulse
+  search. `Config.threads` (CLI `--threads`, default 1 in the library) runs the per-segment fits and
+  the row network's strips in threads. Same machine (2 vCPU), same run, `threads=1`, against 0.1.0
+  (705fa48): classical 156 → 134 s for 20 LITFL pages (−14%), hybrid 135 → 70 s for 4 pages (−48%),
+  the signals md5-identical on every page; `threads=2` takes another −16% off the classical reader.
+  Development sets on the GitHub runners (round 1): Kaggle −42% runner time, PM-ECG-ID −31% image
+  time.
+- **Tests.** 73 → 275 tests, 89% line coverage: functional sweeps with exact ground truth (every
+  `Config` switch, page transforms, every layout of the library, LITFL pages), golden outputs of 23
+  cases, also read with `threads=3` (now in the repository: `.gitignore` had kept them out), tiny ONNX stand-ins for every network, every
+  training script for two CPU steps, the evaluators end to end on fake databases, reference
+  implementations for the optimised functions, property-based tests.
+- **Engineering.** ruff lint and format (with `.git-blame-ignore-revs`), pre-commit, CI on Python
+  3.10 and 3.12 with a coverage floor and a lint job, packaging extras (`hybrid`, `bench`, `train`,
+  `dev`), `ecgdig.__version__`, Makefile, contributing guide, PR template.
+- Fixed: a cache hit that skipped the module switches (the page-network reading lost its network
+  orientation; caught before release, tested in `tests/test_caches.py`).
+
+## 0.1.0 (2026-11-12 – 11-28)
+
+The classical reader and the hybrid reader (row network at 20 px/mm, page network, photometric
+normalisation) as described in the write-ups v1.0; history in the experiment log.
