@@ -75,6 +75,9 @@ code on every push.
   per_scenario=0`, `kaggle-full.yml stride=1`) with `benchmarks/compare.py`.
 - A result of exactly 0.00 dB change is a bug until the per-image fields show the component ran.
 - Every adapter, converter or duplicated list gets a test.
+- A speed-up or clean-up must keep `tests/test_golden.py` md5-exact (`ECGDIG_GOLDEN_EXACT=1`, with the
+  trained networks present). Regenerate the golden outputs only for a deliberate change of the reading,
+  and say so in the commit.
 - Calibrate any oracle on a case with no error of its kind before trusting its gain.
 - `docs/experiments-log.md` is the experiment diary: every run gets a line the same day it ends,
   including smoke tests, failed, cancelled and lost runs (run id, card or pod, hours, USD, result

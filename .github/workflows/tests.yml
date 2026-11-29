@@ -12,10 +12,27 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # tests/test_writeup.py checks that the write-ups' commits exist
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -q -e . pytest pytest-cov pyyaml onnx onnxruntime matplotlib
+      - run: python -m pip install -q -e . pytest pytest-cov pyyaml pandas onnx onnxruntime matplotlib
       - run: python -m pytest -q tests --cov --cov-report=term --cov-report=markdown:cov.md
       - if: always()
         run: test -f cov.md && cat cov.md >> "$GITHUB_STEP_SUMMARY" || true
+  training-scripts:
+    # every training script for two CPU steps with its ONNX export (tests/test_hybrid_train.py):
+    # torch CPU, segmentation-models-pytorch and the GPU renderer (ecg-torch-renderer, public)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q -e . pytest pandas onnx onnxruntime segmentation-models-pytorch==0.3.4
+          python -m pip install -q "git+https://github.com/fmenegui/ecg-torch-renderer" || echo "renderer not installed: its tests skip"
+      - run: python -m pytest -q tests/test_hybrid_train.py -rs

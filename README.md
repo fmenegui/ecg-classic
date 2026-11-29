@@ -131,10 +131,23 @@ See [`solution-writeup/hybrid.md`](solution-writeup/hybrid.md).
 ## Benchmarks and tests
 
 ```bash
-pytest -q tests                                     # fast regression (synthetic pages, structure, speed paths)
+pip install -e . pytest pytest-cov onnx onnxruntime matplotlib    # + torch, segmentation-models-pytorch for the training tests
+pytest -q tests --cov                               # 232 tests, 88% line coverage (~25 min on 2 vCPU; -n 2 with pytest-xdist needs ~3 GB per worker)
+ECGDIG_GOLDEN_EXACT=1 pytest -q tests/test_golden.py   # the readings of 16 fixed cases, md5-exact (same machine)
 python -m ecgdig.synth data/test 15 heavy 3x4+1     # synthetic pages with ground truth
 python -m ecgdig.evaluate data/test                 # SNR per image and per lead
 ```
+
+What the tests cover: unit tests of the stages on hand-built inputs; functional tests that read
+synthetic pages with exact ground truth under every `Config` switch, eight page transforms, every
+layout of the library and real LITFL pages; the optional networks as tiny ONNX stand-ins
+(`tests/tinymodels.py`) or oracle predictors; every training script for two CPU steps with its ONNX
+export; the evaluators, the kit and the Kaggle kernel end to end on fake databases; the
+infrastructure rules. **`tests/test_golden.py`** stores the signals of 16 fixed cases (synthetic,
+LITFL, restoration, tiny networks, and the trained default networks where `ECGDIG_GOLDEN_MODELS`
+has them): a speed-up or clean-up must keep them (CI: within 1e-3 mV; `ECGDIG_GOLDEN_EXACT=1`:
+md5). Only a deliberate change of the reading regenerates them (`python tests/golden/make_golden.py
+--local`), said in the commit.
 
 - [`benchmarks/pmcardio/`](benchmarks/pmcardio/): PM-ECG-ID, locally on a sample or the whole database on GitHub Actions, with ablation switches.
 - [`benchmarks/physionet/`](benchmarks/physionet/): Kaggle PhysioNet training images, with an oracle error decomposition and an HTML report.
@@ -153,7 +166,7 @@ python -m ecgdig.evaluate data/test                 # SNR per image and per lead
 | `kit/` | printable ECG pages with ArUco markers, for real photos with exact labels |
 | `solution-writeup/` | the write-ups and the script of their figures |
 | `docs/` | log, leaderboard, roadmap, lessons, infrastructure, analyses |
-| `tests/` | regression and infrastructure rules (`tests/test_infra_rules.py`) |
+| `tests/` | unit, functional and golden-output tests (`tests/golden/`), tiny ONNX stand-ins, infrastructure rules (`tests/test_infra_rules.py`) |
 
 ## Known limitations
 
