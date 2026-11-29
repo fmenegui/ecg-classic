@@ -6,6 +6,7 @@
 """
 import argparse
 import json
+import os
 import sys
 
 import cv2
@@ -28,10 +29,12 @@ def main(argv=None):
     ap.add_argument("--no-einthoven", action="store_true")
     ap.add_argument("--row-model", default="", help="row network ONNX (its .json sidecar gives the horizontal scale)")
     ap.add_argument("--page-model", default="", help="page-structure network ONNX")
+    ap.add_argument("--threads", type=int, default=min(4, os.cpu_count() or 1),
+                    help="threads for the per-segment fits (the result does not depend on it)")
     a = ap.parse_args(argv)
     cfg = Config(fs=a.fs, duration=a.duration, speed=a.speed, gain=a.gain, layout=a.layout,
                  einthoven=not a.no_einthoven, fill_limb=a.fill_limb, ppmm=a.ppmm,
-                 row_model=a.row_model, page_model=a.page_model)
+                 row_model=a.row_model, page_model=a.page_model, threads=a.threads)
     res = digitize(a.image, cfg, return_debug=True)
     out = a.out or a.image.rsplit(".", 1)[0]
     sig = res["signals"]

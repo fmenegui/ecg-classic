@@ -43,13 +43,10 @@ def predict(rect_bgr: np.ndarray, model_path: str, tile: int = 512, margin: int 
     return out
 
 
-_ROW_CACHE = {}    # (model, image, strip) -> output, for the readings of one digitize() call
+from . import scope as _scope  # noqa: E402
 
-
-def _array_key(a):
-    import hashlib
-    a = np.ascontiguousarray(a)
-    return a.shape, str(a.dtype), hashlib.blake2b(a.data, digest_size=16).hexdigest()
+_ROW_CACHE = _scope.register({})   # (model, image, strip) -> output, for the readings of one digitize() call
+_array_key = _scope.array_key
 
 
 def predict_row(rect_bgr: np.ndarray, yc: float, model_path: str, h: int = 512, xup: int = 1):
@@ -61,6 +58,8 @@ def predict_row(rect_bgr: np.ndarray, yc: float, model_path: str, h: int = 512, 
     The same strip of the same image is read once per digitize() call (the cache is emptied when
     the call returns): page_select reads a page with and without the page network, and both
     readings usually find the same rows."""
+    if not _scope.active():
+        return _predict_row(rect_bgr, yc, model_path, h, xup)
     key = (model_path, _array_key(rect_bgr), int(round(yc)), h, xup, bool(ROW_FLIP_TTA[0]), ROW_TILE, ROW_TILE_PAD)
     hit = _ROW_CACHE.get(key)
     if hit is None:

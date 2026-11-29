@@ -9,7 +9,7 @@ import sys
 import numpy as np
 import pytest
 
-from ecgdig import Config, digitize
+from ecgdig import Config, digitize, scope
 from ecgdig.synth import render, synth_signals
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -78,24 +78,23 @@ def test_page_select_shares_preprocessing_and_networks(page, tiny, monkeypatch):
 def test_row_cache_copies_and_clears(page, tiny, monkeypatch):
     from ecgdig import inkmodel
     runs = _count(monkeypatch, inkmodel, "_predict_row")
-    dg._SCOPE[0] += 1                                # as inside a digitize() call
-    try:
+    with scope.call():                               # as inside a digitize() call
         y0a, Pa = inkmodel.predict_row(page, 300.4, tiny["row"], h=128, xup=1)
         Pa[:] = -1.0                                 # the caller may write into its copy
         y0b, Pb = inkmodel.predict_row(page, 300.2, tiny["row"], h=128, xup=1)   # same strip (rounded yc)
         assert y0a == y0b and len(runs) == 1 and Pb.min() >= 0.0
         inkmodel.predict_row(page, 310.0, tiny["row"], h=128, xup=1)
         assert len(runs) == 2
-    finally:
-        dg._SCOPE[0] -= 1
-        dg._clear_scope_caches()
     assert not inkmodel._ROW_CACHE
+    inkmodel.predict_row(page, 300.4, tiny["row"], h=128, xup=1)    # outside a call: not cached
+    inkmodel.predict_row(page, 300.4, tiny["row"], h=128, xup=1)
+    assert len(runs) == 4 and not inkmodel._ROW_CACHE
 
 
 def test_caches_never_outlive_a_call(page, tiny):
     from ecgdig import inkmodel, pagemodel
     digitize(page, Config(row_model=tiny["row"], page_model=tiny["page"]))
-    assert dg._SCOPE[0] == 0
+    assert not scope.active()
     assert not (dg._PREP_CACHE or dg._ORIENT_CACHE or inkmodel._ROW_CACHE or pagemodel._PRED_CACHE)
 
 
@@ -106,7 +105,7 @@ def test_caches_cleared_after_an_error(monkeypatch):
     monkeypatch.setattr(dg, "_digitize_once", boom)
     with pytest.raises(RuntimeError):
         digitize(np.zeros((50, 50, 3), np.uint8), Config(photo_norm=False))
-    assert dg._SCOPE[0] == 0 and not dg._PREP_CACHE
+    assert not scope.active() and not dg._PREP_CACHE
 
 
 def test_orientation_evidence_once_per_call(monkeypatch):
@@ -124,12 +123,8 @@ def test_orientation_evidence_once_per_call(monkeypatch):
 def test_same_page_twice_in_one_call_reuses(page, monkeypatch):
     """restore_select-like double reading of the same array within one scope: one rectification."""
     rect_calls = _count(monkeypatch, dg, "rectify")
-    dg._SCOPE[0] += 1
-    try:
+    with scope.call():
         a = dg._digitize_once(page, Config(photo_norm=False))
         b = dg._digitize_once(page.copy(), Config(photo_norm=False))
-    finally:
-        dg._SCOPE[0] -= 1
-        dg._clear_scope_caches()
     assert len(rect_calls) == 1
     np.testing.assert_array_equal(np.nan_to_num(a["signals"], nan=-9), np.nan_to_num(b["signals"], nan=-9))

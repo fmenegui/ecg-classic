@@ -13,6 +13,8 @@ amplitude nor time: the rest of the program sees an ordinary page.
 from __future__ import annotations
 
 import numpy as np
+
+from . import scope as _scope  # noqa: E402
 import cv2
 from scipy.signal import find_peaks
 
@@ -366,6 +368,7 @@ def _fits_plain_rows(B, R, P):
     return bool(np.abs(P - pk0[None, :]).max() <= 0.4 * sp0)
 
 
+@_scope.memo(flags=lambda: (_scope.module_flags(__name__), _scope.module_flags("ecgdig.extract")))
 def col_align(rect, pap, D, B, R):
     """Return realigned (rect, pap, D, B, info), or the inputs and None.
 

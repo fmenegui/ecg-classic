@@ -13,6 +13,8 @@ from __future__ import annotations
 import heapq
 import os as _os
 import numpy as np
+
+from . import scope as _scope  # noqa: E402
 import cv2
 
 
@@ -136,6 +138,7 @@ def _quad_complete(mm, lab, mc, mb):
     return ((mq > 0) | (mm > 0)).astype(np.uint8)
 
 
+@_scope.memo(flags=lambda: _scope.module_flags(__name__))
 def paper_mask(img: np.ndarray) -> np.ndarray:
     """Paper mask. If the image border has the same colour as the centre, it is a scan
     (everything is paper). Otherwise: GrabCut (border = background, centre = paper) + convex

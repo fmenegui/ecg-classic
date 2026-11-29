@@ -111,6 +111,9 @@ class Config:
     fit: str = "none"          # "lsf": inverse rendering with the measured pen profile
     refuse_below: float | None = None  # leads with a quality score below this come out as NaN
     orient_check: bool = True     # 0 vs 180 degrees decided by the layout when pulses and labels do not break the tie
+    # threads for the per-segment analysis-by-synthesis fits (the result does not depend on it;
+    # evaluations run several images in parallel processes and keep 1)
+    threads: int = 1
 
 
 def _pick_rows(peaks, cov, n_expected):
@@ -1025,7 +1028,7 @@ def _orient(arrs, R):
     # the evidence for each candidate rotation depends only on the binary map and the paper
     # mask (and the switches): the orientation check reads a weak page again (and the winner a
     # third time) from the same maps, so it is measured once per digitize() call
-    okey = (_image_key(B), _image_key(pap), float(R), _switch_values()) if _SCOPE[0] else None
+    okey = (_image_key(B), _image_key(pap), float(R), _switch_values()) if _scope.active() else None
     if okey is not None and okey in _ORIENT_CACHE:
         cands, scores, hard = _ORIENT_CACHE[okey]
     else:
@@ -1573,41 +1576,25 @@ def _resolve_row_xup(cfg: "Config") -> "Config":
     return dataclasses.replace(cfg, row_xup=max(1, xu))
 
 
-_SCOPE = [0]          # depth of nested digitize() calls (one page may be read several times)
-_PREP_CACHE = {}      # rectification, ink map and binarization of the current top-level call
-_ORIENT_CACHE = {}    # orientation evidence of the binary maps seen in the current call
+from . import scope as _scope
+
+_PREP_CACHE = _scope.register({})    # rectification, ink map and binarization of the current call
+_ORIENT_CACHE = _scope.register({})  # orientation evidence of the binary maps seen in the current call
 
 
 def _image_key(image):
     """Content key of an input image (path or array), for the per-call caches."""
     if isinstance(image, (str, bytes)) or hasattr(image, "__fspath__"):
         return ("path", str(image))
-    import hashlib
-    a = np.ascontiguousarray(image)
-    return ("array", a.shape, str(a.dtype), hashlib.blake2b(a.data, digest_size=16).hexdigest())
-
-
-def _clear_scope_caches():
-    _PREP_CACHE.clear()
-    _ORIENT_CACHE.clear()
-    import sys as _sys
-    for name, attr in (("ecgdig.inkmodel", "_ROW_CACHE"), ("ecgdig.pagemodel", "_PRED_CACHE")):
-        mod = _sys.modules.get(name)
-        if mod is not None:
-            getattr(mod, attr).clear()
+    return ("array",) + _scope.array_key(image)
 
 
 def digitize(image, cfg: Config | None = None, return_debug: bool = False):
     """Image -> signals (see _digitize_entry). The readings of one page made inside one call (with
-    and without a network, the two orientations) share their rectification and the networks'
-    outputs on the same input: computed once, kept until the call returns."""
-    _SCOPE[0] += 1
-    try:
+    and without a network, the two orientations) share pure computations on identical inputs
+    (ecgdig/scope.py): computed once, kept until the call returns."""
+    with _scope.call():
         return _digitize_entry(image, cfg, return_debug)
-    finally:
-        _SCOPE[0] -= 1
-        if _SCOPE[0] == 0:
-            _clear_scope_caches()
 
 
 def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False):
@@ -1828,7 +1815,7 @@ def _digitize_once(image, cfg: Config | None = None, return_debug: bool = False)
     # the same page with the same preprocessing settings, already read in this call (page_select
     # reads it with and without the page network): reuse its rectification and ink maps
     pkey = (_image_key(image), cfg.R, cfg.ppmm, cfg.nonrigid, cfg.major_snap, cfg.fine_snap, cfg.paper_crop,
-            cfg.max_side, cfg.prewarp, cfg.grid_model, cfg.ink_model, cfg.ink_mix) if _SCOPE[0] else None
+            cfg.max_side, cfg.prewarp, cfg.grid_model, cfg.ink_model, cfg.ink_mix) if _scope.active() else None
     if pkey is not None and pkey in _PREP_CACHE:
         ppmm_, rect, pap, D, B, glev, ginfo = _PREP_CACHE[pkey]
         cfg = dataclasses.replace(cfg, ppmm=ppmm_)
@@ -2498,7 +2485,9 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     # 25th percentile: a QRS touching the boundary only widens the measure, never narrows it
     tick_l = float(np.percentile(ext_l, 25)) + 1.0 if len(ext_l) >= 3 else 0.0
     tick_r = float(np.percentile(ext_r, 25)) + 1.0 if len(ext_r) >= 3 else 0.0
-    for j in seg_jobs:
+    def _job(j):
+        """One segment: centre line, cuts, synthesis fit, edges, samples (a generator that
+        yields its fit request once; see _run_jobs)."""
         yc, valid = centerline_from_envelopes(j["top"], j["bot"], rad, rh=rad_h)
         if "yc_model" in j and np.sum(j["cf_model"] >= ROW_CONF[0]) >= 0.5 * len(yc):
             ym = j["yc_model"].astype(np.float64)
@@ -2522,7 +2511,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
                 if take.mean() > 0.2:
                     j["model_used"] = True
         if valid.sum() < 5:
-            continue
+            return
         p = pulses_base[j["row"]]
         gain = seg_gain(j["row"], j["lead"])
         if p is not None:
@@ -2531,7 +2520,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             vv = yc[valid]
             vv = vv[np.isfinite(vv)]
             if len(vv) < 5:
-                continue
+                return
             hist, edges = np.histogram(vv, bins=np.arange(vv.min() - 1, vv.max() + 2, 1.0))
             hist = cv2.GaussianBlur(hist.astype(np.float32).reshape(-1, 1), (0, 0), 2).ravel()
             base = float(edges[int(np.argmax(hist))] + 0.5)
@@ -2577,14 +2566,17 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
                 xg, yg = xh_[okh], yh_[okh].astype(np.float64)
         if cfg.steep_subpx and len(xg) > 4 and not j.get("model_used"):
             xg, yg = refine_steep(D, xg, yg, rad_h)
-        if cfg.synth and len(xg) > 20 and not j.get("model_used"):
-            from .synthesis import synth_refine
-            xg, yg = synth_refine(D, xg, yg, rad, max_shift=cfg.synth_max_shift, order=cfg.synth_order)
+        # analysis-by-synthesis fit: requested here, run for all segments together by _run_jobs
+        # (in threads with cfg.threads > 1; the fits are independent, so the result is the same)
+        req = (xg, yg) if (cfg.synth and len(xg) > 20 and not j.get("model_used")) else None
+        got = yield req
+        if req is not None:
+            xg, yg = got
         if cfg.fit == "lsf" and len(xg) > 30 and not j.get("model_used"):
             from .fit import lsf_refine
             xg, yg = lsf_refine(D, xg, yg, **(cfg.fit_kw or {}))
         if len(xg) < 2:   # the refinements left nothing of this segment: a missing lead, not a crash
-            continue
+            return
         hold_l = hold_r = False
         if cfg.edge_stroke:
             top_, bot_ = np.asarray(j["top"], float), np.asarray(j["bot"], float)
@@ -2645,6 +2637,8 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         if return_debug:
             jobs_dbg.append(dict(lead=lead, row=rr, n0=j["n0"], n1=j["n1"], xn=xn, yn=(base - v * gain * R) if lead == j["lead"] else None,
                                  xg=xg, yg=yg, base=base, gain=gain, top=j["top"], bot=j["bot"], xa=j["xa"]))
+
+    _run_jobs(_job, seg_jobs, D, rad, cfg)
     lw = 2 * rad
 
     sig = np.full((len(names), N), np.nan, np.float32)
@@ -2720,6 +2714,39 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         res["bin"] = B
     return res
 
+
+
+def _run_jobs(job, jobs, D, rad, cfg):
+    """Drive the segment generators of _digitize_core: every job runs to its fit request, the
+    analysis-by-synthesis fits run (in cfg.threads threads when > 1: they are independent and
+    numpy releases the GIL in them), then every job finishes in its original order, so the
+    measurements are collected in the same order as with a plain loop."""
+    from .synthesis import synth_refine
+    gens, reqs = [], []
+    for j in jobs:
+        g = job(j)
+        try:
+            reqs.append(next(g))
+        except StopIteration:      # the segment ended before its fit (nothing collected)
+            continue
+        gens.append(g)
+
+    def fit(r):
+        return synth_refine(D, r[0], r[1], rad, max_shift=cfg.synth_max_shift, order=cfg.synth_order)
+    todo = [r for r in reqs if r is not None]
+    if cfg.threads > 1 and len(todo) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(min(cfg.threads, len(todo))) as ex:
+            done = list(ex.map(fit, todo))
+    else:
+        done = [fit(r) for r in todo]
+    it = iter(done)
+    for g, r in zip(gens, reqs):
+        try:
+            g.send(None if r is None else next(it))
+        except StopIteration:
+            continue
+        raise RuntimeError("a segment job asked for a second fit")
 
 def einthoven_fuse(sig, nmeas, fill=False):
     """Least-squares projection onto the exact linear constraints:

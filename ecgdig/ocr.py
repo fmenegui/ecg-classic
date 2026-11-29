@@ -11,6 +11,8 @@ import os
 from functools import lru_cache
 
 import numpy as np
+
+from . import scope as _scope  # noqa: E402
 import cv2
 
 # printed label -> canonical name (layouts.LEAD_NAMES)
@@ -316,6 +318,7 @@ def _trim_bars(mask: np.ndarray):
     return out
 
 
+@_scope.memo(flags=lambda: _scope.module_flags(__name__))
 def read_label(mask: np.ndarray) -> dict:
     """Whole word + refinement of the last character for the V* and aV* families.
     If the reading is weak, retry without low marks at the ends (arrows, dots) and without
@@ -379,6 +382,7 @@ def speed_templates():
     return out
 
 
+@_scope.memo(flags=lambda: _scope.module_flags(__name__))
 def read_speed(text_mask: np.ndarray, R: float, min_score=0.45, debug=False):
     """Look for 'NN mm/s' in the page text. Returns (speed, score) or (None, 0).
     The whole word identifies the 'mm/s' pattern; the first digit (2/5/1) decides the speed."""

@@ -480,7 +480,9 @@ class Ctx:
             T = len(self.t)
             Vs, As = [], []
             for nme in limb_names:
-                arr = np.nanmean(np.stack([s for s, _ in sig[nme]]), 0) if len(sig[nme]) > 1 else sig[nme][0][0]
+                with warnings.catch_warnings():   # columns no copy covers stay NaN (expected)
+                    warnings.simplefilter("ignore", RuntimeWarning)
+                    arr = np.nanmean(np.stack([s for s, _ in sig[nme]]), 0) if len(sig[nme]) > 1 else sig[nme][0][0]
                 Vs.append(arr); As.append(LIMB_COEF[nme])
             V = np.stack(Vs); A = np.array(As)
             T = len(self.t)

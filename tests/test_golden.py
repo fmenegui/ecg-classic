@@ -61,3 +61,22 @@ def test_tiny_models_contract(tiny):
     assert page.run(None, {"x": x})[0].shape == (1, 15, 64, 96)
     lg = row.run(None, {"x": x})[0][0, 0]
     np.testing.assert_allclose(lg, 40 * (1 - x[0].mean(0)) - 20, atol=1e-4)
+
+
+THREAD_CASES = [c for c in cases.CASES if c[0] in ("syn_3x4p1_med", "syn_fold", "litfl_0081", "syn_restore")]
+
+
+@pytest.mark.parametrize("name,spec,kw,needs", THREAD_CASES, ids=[c[0] for c in THREAD_CASES])
+def test_golden_threads(name, spec, kw, needs):
+    """The segment fits in threads (Config.threads) give the same reading."""
+    if not os.path.isfile(cases.path(name)):
+        pytest.skip("no stored output")
+    g = np.load(cases.path(name))
+    r = cases.run(name, spec, dict(kw, threads=3), "")
+    if EXACT:
+        assert r["digest"] == str(g["digest"])
+    else:
+        a, b = r["signals"], g["signals"]
+        assert np.array_equal(np.isnan(a), np.isnan(b))
+        m = ~np.isnan(a)
+        assert np.abs(a[m] - b[m]).max(initial=0.0) <= 1e-3

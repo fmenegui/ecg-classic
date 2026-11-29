@@ -18,6 +18,8 @@ Signal extraction on the rectified image (R px/mm, major lines at multiples of 5
 from __future__ import annotations
 
 import numpy as np
+
+from . import scope as _scope  # noqa: E402
 import cv2
 from scipy.signal import find_peaks
 from skimage.filters import apply_hysteresis_threshold, threshold_otsu
@@ -454,6 +456,7 @@ def find_rows(B: np.ndarray, R: float):
     return pk, cov
 
 
+@_scope.memo(flags=lambda: _scope.module_flags(__name__))
 def find_pulses(B: np.ndarray, R: float):
     """All calibration pulses (rectangles) on the page, without knowing where the rows are.
     Vertical edges of 4..25 mm (vertical opening), in pairs 1.5..12 mm apart, with aligned
@@ -1122,6 +1125,7 @@ def mark_occlusions(jobs, lw, margin=1.0):
         j["top"], j["bot"] = j.pop("top_o"), j.pop("bot_o")
 
 
+@_scope.memo(flags=lambda: _scope.module_flags(__name__))
 def trace_likeness(B, peaks, R, min_len_mm=25.0, return_raw=False):
     """For each candidate row: total width covered by long connected components (traces),
     centred near the row. Text/header = many short pieces."""
