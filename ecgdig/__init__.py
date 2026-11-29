@@ -5,7 +5,8 @@ import os as _os
 
 from .digitize import digitize, Config, LEADS, LAYOUTS  # noqa: F401
 
-__all__ = ["digitize", "Config", "LEADS", "LAYOUTS"]
+__version__ = "0.2.0"
+__all__ = ["digitize", "Config", "LEADS", "LAYOUTS", "__version__"]
 
 
 def apply_flags(spec: str) -> None:

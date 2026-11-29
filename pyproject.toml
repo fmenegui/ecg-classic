@@ -1,14 +1,29 @@
 [project]
 name = "ecgdig"
-version = "0.1.0"
-description = "Classical digitizer for paper ECG images (computer vision, no deep learning)"
+dynamic = ["version"]
+description = "Digitizer for paper ECG images: a classical reader for any layout, with optional small networks (hybrid)"
 readme = "README.md"
 license = {text = "Apache-2.0"}
-requires-python = ">=3.9"
-dependencies = ["numpy>=1.23", "opencv-python-headless>=4.7", "scipy>=1.9", "scikit-image>=0.20"]
+requires-python = ">=3.10"
+authors = [{name = "Felipe Meneguitti Dias"}]
+keywords = ["ECG", "digitization", "computer vision", "signal processing"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: Apache Software License",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+dependencies = ["numpy>=1.23", "opencv-python-headless>=4.7", "scipy>=1.9", "scikit-image>=0.20", "Pillow>=9"]
 
 [project.optional-dependencies]
-dev = ["pytest", "matplotlib"]
+hybrid = ["onnxruntime>=1.16"]                         # the row, page and other networks (ONNX)
+bench = ["pandas>=1.5", "remotezip", "requests", "matplotlib"]   # benchmarks, kit, figures
+train = ["torch>=2.1", "segmentation-models-pytorch==0.3.4", "wfdb"]   # hybrid/ training scripts
+dev = ["pytest>=8", "pytest-cov", "pytest-xdist", "hypothesis", "ruff>=0.6", "pre-commit", "onnx", "onnxruntime",
+       "pandas", "matplotlib", "pyyaml"]
+
+[project.urls]
+Repository = "https://github.com/fmenegui/ecg-classic"
 
 [project.scripts]
 ecgdig = "ecgdig.__main__:main"
@@ -19,6 +34,43 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["ecgdig"]
+
+[tool.setuptools.dynamic]
+version = {attr = "ecgdig.__version__"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: reads many pages or trains (deselect with -m 'not slow')",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning:onnx.*",
+    "ignore::DeprecationWarning:torch.*",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP"]
+ignore = [
+    "E741",    # l / I / O as names: the leads are called I, II, III and l is the lead index
+    "E731",    # small named lambdas in numeric code
+    "UP031",   # %-formatting in the few printf-style reports
+]
+
+[tool.ruff.lint.per-file-ignores]
+"benchmarks/**" = ["E402"]   # scripts that put their folder on sys.path before importing
+"hybrid/**" = ["E402"]
+"kit/**" = ["E402"]
+"scripts/**" = ["E402"]
+"solution-writeup/**" = ["E402"]
+"tests/**" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ecgdig"]
 
 [tool.coverage.run]
 source = ["ecgdig", "hybrid", "benchmarks", "kit", "kaggle", "scripts"]
