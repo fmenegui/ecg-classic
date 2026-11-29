@@ -2,7 +2,7 @@
 
 | Write-up | Date | Code described | Status |
 |---|---|---|---|
-| v1.1 | 2026-11-29 | commit `76b68b8` (branch `r4` = `main`) | current |
+| v1.2 | 2026-11-29 | commit `c444256` (branch `r4` = `main`) | current |
 
 > **TL;DR.** A picture of a paper ECG (scan, PDF raster or phone photo) goes in; 12 leads in mV at
 > 500 Hz come out, with the layout, paper speed and gain found on the image. Every stage is
@@ -193,9 +193,9 @@ Benchmarks: [`benchmarks/pmcardio`](../benchmarks/pmcardio/), [`benchmarks/physi
 [`benchmarks/litfl`](../benchmarks/litfl/), [`benchmarks/topsol`](../benchmarks/topsol/) (probe pages, other methods).
 Every run: [`docs/experiments-log.md`](../docs/experiments-log.md).
 
-## Tests and speed (v1.1)
+## Tests and speed (v1.2)
 
-`pytest tests` (237 tests, 89% line coverage) reads synthetic pages with exact ground truth under every `Config` switch, every library layout and real LITFL pages, runs the optional networks as tiny ONNX stand-ins, trains every network script for two CPU steps and runs the evaluators on fake databases. `tests/test_golden.py` stores the signals of 16 fixed cases; a change meant to keep the results must keep their md5 (`ECGDIG_GOLDEN_EXACT=1`). The classical reading takes 157 s for 20 LITFL pages on 2 vCPU instead of 174 s (−10%): the orientation check reuses the evidence of the first reading, the tracker's transition cost is written out in its loop and the word classifier correlates all templates of one width at once. The outputs are identical (md5 of the 16 golden cases and of 24 further LITFL pages).
+`pytest tests` (275 tests, 89% line coverage) reads synthetic pages with exact ground truth under every `Config` switch, every library layout and real LITFL pages, runs the optional networks as tiny ONNX stand-ins, trains every network script for two CPU steps, runs the evaluators on fake databases, tests every optimised function against the original kept in `tests/reference.py`, and checks properties of the metrics and of the lead algebra with hypothesis. `tests/test_golden.py` stores the signals of 23 fixed cases, six of them read again with `threads=3`; a change meant to keep the results must keep their md5 (`ECGDIG_GOLDEN_EXACT=1`). Against 0.1.0 (commit `705fa48`), on 2 vCPU in the same run, the classical reading takes 134 s for 20 LITFL pages instead of 156 s (−14%): the orientation check reuses the evidence of the first reading, the tracker's transition cost is written out in its loop, the word classifier correlates all templates of one width at once, and pure stages repeated by the readings of one page (column alignment, label and speed OCR, paper mask, pulse search) are computed once per call (`ecgdig/scope.py`). `threads=2` fits the segments in parallel for another −16%. The signals are md5-identical on every page and on all 23 golden cases.
 
 ## Changelog
 
@@ -203,3 +203,4 @@ Every run: [`docs/experiments-log.md`](../docs/experiments-log.md).
 |---|---|---|---|
 | v1.0 | 2026-11-28 | `7baf9b1` | first write-up |
 | v1.1 | 2026-11-29 | `76b68b8` | speed-ups with identical outputs; test suite with golden outputs ("Tests and speed"); registration-off whole-database numbers |
+| v1.2 | 2026-11-29 | `c444256` | speed round 2 (per-call memo of repeated pure stages, `Config.threads`); 275 tests, 23 golden cases; timings against 0.1.0 in one run |

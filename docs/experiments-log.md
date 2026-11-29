@@ -774,3 +774,38 @@ Local check on 2 E0 pages blurred by sigma 5 px (classical reader, unaligned SNR
   Candidate probe: the start edge of tightly packed rows (pulse of the next row within 3 mm).
   Three library layouts are read as another name on light synthetic pages: 3x4 (as free), 6x2+1
   Cabrera, 12x1 Cabrera (`tests/test_digitize_functional.py::test_layouts`, xfail).
+
+## 11. Nov 29: tests and speed, round 2 (no change of the readings)
+
+No pod, no GPU, no money: everything ran on this machine (2 vCPU) and on the free GitHub runners.
+
+- **Profiling** with wall-clock stage timers and a duplicate-call detector (the same pure function
+  called again with equal inputs inside one `digitize()` call): the readings of one page made by
+  `page_select` and by the orientation check repeated the column alignment, the label and speed OCR,
+  the paper mask, the pulse search and the trace likeness. The synthesis fit (`synth_refine`) stays
+  33-40% of the classical time; it cannot be reordered without changing the floating-point result.
+- **Changes**: `ecgdig/scope.py`, per-call caches with a content-keyed memo decorator (keys hash the
+  array bytes and the module switches that the function reads; results are copied out, so no caller
+  can change a cached value), applied to those six stages; the earlier caches (rectification, ink
+  maps, orientation evidence, row and page network outputs) registered with it, so all are emptied at
+  the end of every call. `Config.threads` (CLI `--threads`, default min(4, CPUs); library default 1)
+  runs the per-segment fits through a generator driver, in threads, and reads the row network's strips
+  of all rows at once; the results are put back in the serial order.
+- **Speed**, 0.1.0 (705fa48) vs now, same machine, same run, `threads=1`: **classical 156.1 → 134.4 s
+  for 20 LITFL pages (−14%)**, **hybrid default 134.7 → 70.2 s for 4 pages (−48%)**; md5 of the
+  signals identical on 20 of 20 and 4 of 4 pages. Round 2 alone (round 1 → now): classical
+  135.1 → 130.3 s, hybrid 71.1 → 68.2 s. `threads=2`: classical 46.1 → 38.5 s on 8 pages (−16%),
+  hybrid `threads=3` 16.8 → 15.9 s on one page; md5 identical.
+- **Equivalence**: 23 golden cases (7 new: 3x4+2, 6x2+1, 3x1 limb, upside-down, given speed/gain/
+  layout, LITFL 0017 and 0050); the new outputs were generated with the current code and then
+  recomputed with the 0.1.0 code: identical md5 on all 23. Six of them are read again with
+  `threads=3` (the trained networks included). The pre-optimisation functions are kept in
+  `tests/reference.py` and the optimised ones are tested against them (hypothesis + real rows).
+- **Found**: the golden `.npz` files had never been committed (`.gitignore`'s `*.npz`), and the test
+  skipped missing files, so CI had compared nothing; now committed and a missing file fails.
+- **Tests**: 237 → 275 (scope, equivalence, property-based, golden, thread variants); fast suite
+  (`make test-fast`, `-m "not slow"`) 161 passed in 8 min; golden exact 23 + 6 passed.
+- **Engineering**: ruff lint and format (one formatting commit, in `.git-blame-ignore-revs`),
+  pre-commit, CI with a lint job and the suite on Python 3.10 and 3.12 with a coverage floor,
+  packaging extras and `ecgdig.__version__` (0.2.0), Makefile, `CONTRIBUTING.md`, `CHANGELOG.md`, PR
+  template.

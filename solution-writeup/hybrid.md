@@ -2,7 +2,7 @@
 
 | Write-up | Date | Code described | Default models | Status |
 |---|---|---|---|---|
-| v1.1 | 2026-11-29 | commit `76b68b8` (branch `r4` = `main`) | row network "step 1" (run 45935753835), page network v3 (release `page-v3`) | current |
+| v1.2 | 2026-11-29 | commit `c444256` (branch `r4` = `main`) | row network "step 1" (run 45935753835), page network v3 (release `page-v3`) | current |
 
 > **TL;DR.** The classical reader ([`classical.md`](classical.md)) keeps the page structure, the
 > geometry and the physiology; small U-Nets replace or inform single stages: a **row network** that
@@ -158,9 +158,9 @@ ECGDIG_ROW_MODEL=row.onnx ECGDIG_PAGE_MODEL=page.onnx python solution-writeup/ma
 Released weights trained without Kaggle data: page v1-v3 and dewarp v1-v2 in `fmenegui/ecgdig-models`.
 Weights trained on Kaggle strips are not released.
 
-## Tests and speed (v1.1)
+## Tests and speed (v1.2)
 
-`pytest tests` (237 tests, 89% line coverage) reads synthetic pages with exact ground truth under every `Config` switch, every library layout and real LITFL pages, runs the optional networks as tiny ONNX stand-ins, trains every network script for two CPU steps and runs the evaluators on fake databases. `tests/test_golden.py` stores the signals of 16 fixed cases; a change meant to keep the results must keep their md5 (`ECGDIG_GOLDEN_EXACT=1`). The default hybrid reading (row step 1 + page v3) takes 78 s for 4 LITFL pages on 2 vCPU instead of 146 s (−46%): within one call, the classical and the page-network readings share the rectification, the ink maps, the row network's strips and the page network's maps, and the orientation check reuses the evidence of the first reading. The outputs are identical (md5 of the 16 golden cases and of 24 further LITFL pages).
+`pytest tests` (275 tests, 89% line coverage) reads synthetic pages with exact ground truth under every `Config` switch, every library layout and real LITFL pages, runs the optional networks as tiny ONNX stand-ins, trains every network script for two CPU steps, runs the evaluators on fake databases, tests every optimised function against the original kept in `tests/reference.py`, and checks properties of the metrics and of the lead algebra with hypothesis. `tests/test_golden.py` stores the signals of 23 fixed cases, six of them read again with `threads=3`; a change meant to keep the results must keep their md5 (`ECGDIG_GOLDEN_EXACT=1`). Against 0.1.0 (commit `705fa48`), on 2 vCPU in the same run, the default hybrid reading (row step 1 + page v3) takes 70 s for 4 LITFL pages instead of 135 s (−48%): within one call, the classical and the page-network readings share the rectification, the ink maps, the row network's strips, the page network's maps and the pure stages they both repeat (`ecgdig/scope.py`), and the orientation check reuses the evidence of the first reading. With `threads` > 1 the row network reads all rows' strips at once and the segments are fitted in parallel. The signals are md5-identical on every page and on all 23 golden cases.
 
 ## Changelog
 
@@ -168,3 +168,4 @@ Weights trained on Kaggle strips are not released.
 |---|---|---|---|
 | v1.0 | 2026-11-28 | `7baf9b1` | first write-up |
 | v1.1 | 2026-11-29 | `76b68b8` | speed-ups with identical outputs (per-call caches); test suite with golden outputs ("Tests and speed"); next steps updated (registration off on the whole databases, flip TTA mixed) |
+| v1.2 | 2026-11-29 | `c444256` | speed round 2 (per-call memo of repeated pure stages, threaded row strips and fits); 275 tests, 23 golden cases; timings against 0.1.0 in one run |
