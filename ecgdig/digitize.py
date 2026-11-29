@@ -2332,7 +2332,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             _row_maps.clear()        # one row at a time (memory)
             _row_maps[r_] = (yl_, cl_, xh_, yh_, ch_)
         return _row_maps[r_]
-    for r, (y, spec) in enumerate(zip(rows, rows_spec)):
+    def _row_base(r, y):
         base0 = base_q[r]
         if TRACK_BASE_TRACE[0] and abs(base0 - y) > 2 * R:
             # the pulse gives 0 mV, but the trace may run mm off it (its DC level): the
@@ -2344,6 +2344,19 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
                 base0 = float(edges[int(np.argmax(hist))] + 0.5)
             else:
                 base0 = float(y)
+        return base0
+
+    if cfg.row_model and cfg.threads > 1 and _scope.active() and len(rows) > 1:
+        # the row network's strips of all rows at once, in threads (onnxruntime releases the GIL);
+        # they land in the per-call cache that _row_signal reads, so the reading is the same
+        from concurrent.futures import ThreadPoolExecutor
+        from .inkmodel import predict_row as _pr
+        xu_ = max(1, int(cfg.row_xup))
+        with ThreadPoolExecutor(min(cfg.threads, len(rows))) as ex_:
+            list(ex_.map(lambda ry: _pr(rect, _row_base(*ry), cfg.row_model, xup=xu_),
+                         [(r, y) for r, (y, spec) in enumerate(zip(rows, rows_spec)) if spec]))
+    for r, (y, spec) in enumerate(zip(rows, rows_spec)):
+        base0 = _row_base(r, y)
         up = (y - rows[r - 1]) if r > 0 else spacing
         dn = (rows[r + 1] - y) if r + 1 < len(rows) else spacing
         # generous search band: large waves (R of 3-5 mV) invade the neighbouring row; the

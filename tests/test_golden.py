@@ -63,16 +63,20 @@ def test_tiny_models_contract(tiny):
     np.testing.assert_allclose(lg, 40 * (1 - x[0].mean(0)) - 20, atol=1e-4)
 
 
-THREAD_CASES = [c for c in cases.CASES if c[0] in ("syn_3x4p1_med", "syn_fold", "litfl_0081", "syn_restore")]
+THREAD_CASES = [c for c in cases.CASES if c[0] in ("syn_3x4p1_med", "syn_fold", "litfl_0081", "syn_restore",
+                                                  "tiny_page_syn", "real_hybrid_0002")]
 
 
 @pytest.mark.parametrize("name,spec,kw,needs", THREAD_CASES, ids=[c[0] for c in THREAD_CASES])
-def test_golden_threads(name, spec, kw, needs):
-    """The segment fits in threads (Config.threads) give the same reading."""
+def test_golden_threads(name, spec, kw, needs, request):
+    """The segment fits and the row-network strips in threads (Config.threads): the same reading."""
+    if needs == "local" and not cases.local_available():
+        pytest.skip("trained networks not on this machine")
     if not os.path.isfile(cases.path(name)):
         pytest.skip("no stored output")
+    tiny_dir = request.getfixturevalue("tiny") if needs == "tiny" else ""
     g = np.load(cases.path(name))
-    r = cases.run(name, spec, dict(kw, threads=3), "")
+    r = cases.run(name, spec, dict(kw, threads=3), tiny_dir)
     if EXACT:
         assert r["digest"] == str(g["digest"])
     else:
