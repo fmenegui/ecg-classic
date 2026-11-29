@@ -1,0 +1,3 @@
+# Formatting-only commits (git blame --ignore-revs-file .git-blame-ignore-revs; GitHub reads it)
+# ruff format of the whole repository, Nov 29 2026
+c4442565dffd1babd7b8e2c899802ef5cdfbe8a6

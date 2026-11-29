@@ -36,8 +36,9 @@ def tiny(tmp_path_factory):
 def test_golden(name, spec, kw, needs, request):
     if needs == "local" and not cases.local_available():
         pytest.skip("trained networks not on this machine")
-    if not os.path.isfile(cases.path(name)):
-        pytest.skip("no stored output (run tests/golden/make_golden.py)")
+    # a missing stored output is an error, not a skip: until Nov 29 .gitignore (*.npz) kept them
+    # out of the repository and CI skipped every golden case without anyone noticing
+    assert os.path.isfile(cases.path(name)), f"no stored output for {name} (tests/golden/make_golden.py)"
     tiny_dir = request.getfixturevalue("tiny") if needs == "tiny" else ""
     g = np.load(cases.path(name))
     r = cases.run(name, spec, kw, tiny_dir)
@@ -78,8 +79,7 @@ def test_golden_threads(name, spec, kw, needs, request):
     """The segment fits and the row-network strips in threads (Config.threads): the same reading."""
     if needs == "local" and not cases.local_available():
         pytest.skip("trained networks not on this machine")
-    if not os.path.isfile(cases.path(name)):
-        pytest.skip("no stored output")
+    assert os.path.isfile(cases.path(name)), f"no stored output for {name}"
     tiny_dir = request.getfixturevalue("tiny") if needs == "tiny" else ""
     g = np.load(cases.path(name))
     r = cases.run(name, spec, dict(kw, threads=3), tiny_dir)
