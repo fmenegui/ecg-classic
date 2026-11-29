@@ -43,6 +43,7 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
     "slow: reads many pages or trains (deselect with -m 'not slow')",
+    "xdist_group(name): run these modules in one pytest-xdist worker (declared here too, so the suite runs without xdist)",
 ]
 filterwarnings = [
     "ignore::DeprecationWarning:onnx.*",
