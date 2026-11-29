@@ -23,8 +23,13 @@ The reading is unchanged (golden md5 identical on every case; A/B on the develop
   cases, also read with `threads=3` (now in the repository: `.gitignore` had kept them out), tiny ONNX stand-ins for every network, every
   training script for two CPU steps, the evaluators end to end on fake databases, reference
   implementations for the optimised functions, property-based tests.
+- **Golden outputs, made reproducible.** They belong to the library versions pinned in
+  `requirements/golden.txt` (OpenCV 5.0 → 5.1 alone moves them by up to 2.3 mV) and are md5-exact
+  on the machine that made them; other CPUs flip near-tie choices, so CI checks their layouts and,
+  on every push, reads the cases with the parent commit's reader on the same runner and requires
+  the current reader to match it md5-exact.
 - **Engineering.** ruff lint and format (with `.git-blame-ignore-revs`), pre-commit, CI on Python
-  3.10 and 3.12 with a coverage floor and a lint job, packaging extras (`hybrid`, `bench`, `train`,
+  3.13 (golden environment) and 3.10 (newest releases) with a coverage floor and a lint job, packaging extras (`hybrid`, `bench`, `train`,
   `dev`), `ecgdig.__version__`, Makefile, contributing guide, PR template.
 - Fixed: a cache hit that skipped the module switches (the page-network reading lost its network
   orientation; caught before release, tested in `tests/test_caches.py`).
