@@ -145,6 +145,8 @@ T = {
         none="—",
         src_note="Runs",
         open="open the original page",
+        loading="loading the picture…",
+        loadfail="the picture did not load: reload the page",
     ),
     "pt": dict(
         title="LITFL imagem a imagem: seis digitalizadores",
@@ -195,6 +197,8 @@ T = {
         none="—",
         src_note="Execuções",
         open="abrir a página original",
+        loading="carregando a imagem…",
+        loadfail="a imagem não carregou: recarregue a página",
     ),
 }
 
@@ -437,7 +441,10 @@ tr.sel td{background:color-mix(in srgb,var(--acc) 12%,transparent)}td.na{color:v
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,370px),1fr));gap:16px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}
 .card.fail{border-color:var(--bad)}
-.card img{width:100%;height:auto;display:block;background:#fff;cursor:zoom-in;aspect-ratio:1100/480;object-fit:contain}
+.pic{position:relative;background:#fff;aspect-ratio:1100/480}
+.pic::after{content:attr(data-msg);position:absolute;inset:0;display:grid;place-items:center;color:#8a96a1;font:13px var(--f-mono)}
+.pic.ok::after{content:none}.pic.err::after{color:var(--bad)}
+.card img{position:relative;z-index:1;width:100%;height:100%;display:block;cursor:zoom-in;object-fit:contain}
 .body{padding:11px 13px 13px;display:grid;gap:8px}
 .top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.top .id{font-family:var(--f-mono);font-weight:500}
 .dx{font-size:.8rem;color:var(--muted)}
@@ -481,7 +488,7 @@ function card(pid,it){
   const st=it.layout!==undefined||it.speed!==undefined?`<table><tr><th></th><th>${S.got}</th><th>${S.ref}</th><th></th></tr>
    ${row(S.layout_s,it.layout??S.none,ref.layout??S.none,'layout')}
    ${it.speed!==undefined?row(S.rhythm_s,(it.rhythm||[]).join(' ')||'∅',(ref.rhythm||[]).join(' ')||'∅','rhythm')+row(S.speed,it.speed+' mm/s',ref.speed+' mm/s','speed')+row(S.duration,it.duration+' s',ref.duration+' s','duration')+row(S.gain,(it.gains||[]).join('/')+' mm/mV',(ref.gain||[]).join('/')+' mm/mV','gain'):''}</table>`:'';
-  return `<article class="card ${failed(it)?'fail':''}"><img loading="lazy" src="${it.img}" alt="${esc(pid)}" data-z>
+  return `<article class="card ${failed(it)?'fail':''}"><div class="pic" data-msg="${S.loading}"><img src="${it.img}" alt="${esc(pid)}" decoding="async" data-z></div>
    <div class="body"><div class="top"><span class="id">${pid}</span><span class="pill ${failed(it)?'bad':'ok'}">${!it.read?S.notread:failed(it)?S.fail:'OK'}</span><span class="dx">${esc((ref.dx||[]).join(', '))}</span></div>
    ${st}<div class="sig"><span>${S.coverage.split(' (')[0]} <b>${fmtP(it.cov)}</b></span><span>Einthoven <b>${fmtN(it.limb)}</b></span><span>Goldberger <b>${fmtN(it.gold)}</b></span>${it.dup!=null?`<span>${S.dup.split(' (')[0]} <b>${fmtN(it.dup)}</b></span>`:''}${it.sec?`<span><b>${fmtN(it.sec,1)} s</b></span>`:''}</div>
    <div class="src"><a href="${esc(ref.url)}" target="_blank" rel="noopener">${S.open}</a></div></div></article>`;
@@ -500,6 +507,11 @@ document.querySelector('.bar').addEventListener('click',e=>{const b=e.target.clo
 const dlg=document.getElementById('zoom');
 document.getElementById('grid').addEventListener('click',e=>{const i=e.target.closest('img[data-z]');if(i){document.getElementById('zoomimg').src=i.src;dlg.showModal()}});
 dlg.addEventListener('click',()=>dlg.close());
+const G=document.getElementById('grid');
+G.addEventListener('load',e=>{if(e.target.tagName==='IMG')e.target.parentNode.classList.add('ok')},true);
+G.addEventListener('error',e=>{const i=e.target;if(i.tagName!=='IMG')return;
+  if(!i.dataset.r){i.dataset.r=1;setTimeout(()=>{i.src=i.getAttribute('src')+'?r=1'},800)}
+  else{i.parentNode.classList.add('err');i.parentNode.dataset.msg=S.loadfail}},true);
 addEventListener('hashchange',()=>{const m=M.find(x=>'#'+x.key===location.hash);if(m){cur=m.key;draw()}});
 draw();
 """
