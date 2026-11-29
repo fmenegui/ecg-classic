@@ -57,7 +57,8 @@ if [ "${TS_PROBE:-0}" = "1" ]; then
     python benchmarks/topsol/probe_eik.py --eik /root/eik --records /root/probe/.records --out /root/probe --n "${TS_PROBE_N:-20}" | tail -3
   PREP="$PREP --probe-dir /root/probe"
 fi
-if [ "${TS_LITFL:-0}" = "1" ]; then PREP="$PREP --litfl-dir benchmarks/litfl/images"; fi   # LITFL: no truth, signals kept
+# LITFL: no truth, signals kept; keys 9NNNN (the notebooks read ids as integers: 0000 -> 0, Nov 29 46255138562)
+if [ "${TS_LITFL:-0}" = "1" ]; then PREP="$PREP --litfl-dir benchmarks/litfl/images --litfl-numeric"; fi
 python benchmarks/topsol/prepare.py --out "$W/data" $PREP
 t0=$(date +%s)
 ( cd "$W/work" && TS_DATA="$W/data" TS_INPUT="$W/input" TS_WORK="$W/work" python "$W/run.py" > "$W/solution.log" 2>&1 )
@@ -68,7 +69,8 @@ DIG=$(find "$W/work" -maxdepth 3 -type d -name digitalised | head -1)
 echo "solution ran in $(( $(date +%s) - t0 )) s on $(ls "$DIG" 2>/dev/null | wc -l) images (${DIG:-no output})"
 python benchmarks/topsol/to_npz.py "${DIG:-$W/work/outputs/digitalised}" "$W/data/test.csv" "$W/ext"
 if [ "${TS_LITFL:-0}" = "1" ]; then   # public LITFL pages only (4-digit keys): the readings leave the pod
-  mkdir -p "$W/litfl"; for f in "$W"/ext/[0-9][0-9][0-9][0-9].npz; do [ -e "$f" ] && cp "$f" "$W/litfl/"; done
+  mkdir -p "$W/litfl"
+  for f in "$W"/ext/9[0-9][0-9][0-9][0-9].npz; do [ -e "$f" ] && b=$(basename "$f") && cp "$f" "$W/litfl/${b#9}"; done
   TAG=$(echo "$SOL" | sed 's#.*/##; s/[^A-Za-z0-9]/_/g')
   tar czf "$OUT_DIR/litfl_${TAG}_npz.tgz" -C "$W/litfl" . && echo "LITFL readings: $(ls "$W/litfl" | wc -l) of 102 pages"
 fi

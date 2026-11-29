@@ -84,3 +84,29 @@ def test_prepare_resize(tmp_path):
     dark = a[..., 0] < 128  # content keeps 3:1, padding white
     ys, xs = np.where(dark)
     assert xs.max() - xs.min() + 1 == 2200 and abs((ys.max() - ys.min() + 1) - 733) <= 1
+
+
+def test_prepare_litfl_numeric_keys(tmp_path):
+    """The hengck23 notebooks read the ids as integers: LITFL keys 0000.. become 90000.. (no leading zero)."""
+    src = tmp_path / "litfl"
+    src.mkdir()
+    for k in ("0000", "0042"):
+        cv2.imwrite(str(src / f"img_{k}.jpg"), np.full((200, 400, 3), 255, np.uint8))
+    for flag, keys in (([], {"0000", "0042"}), (["--litfl-numeric"], {"90000", "90042"})):
+        out = tmp_path / ("d" + "".join(flag))
+        subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "benchmarks/topsol/prepare.py"),
+                "--out",
+                str(out),
+                "--litfl-dir",
+                str(src),
+                *flag,
+            ],
+            check=True,
+            capture_output=True,
+        )
+        assert {p.stem for p in (out / "test").glob("*.png")} == keys
+        ids = {line.split(",")[0] for line in (out / "test.csv").read_text().splitlines()[1:]}
+        assert ids == keys and all(str(int(k)) == k for k in ids) == bool(flag)

@@ -36,6 +36,11 @@ def main():
     ap.add_argument("--probe-dir", type=Path, help="probe pages (benchmarks/topsol/probe_pages.py): keys as they are")
     ap.add_argument("--litfl-dir", type=Path, help="LITFL pages (benchmarks/litfl/images): key = image number")
     ap.add_argument(
+        "--litfl-numeric",
+        action="store_true",
+        help="LITFL keys 9NNNN instead of NNNN: the hengck23 notebooks read the ids as integers, so 0000 became 0",
+    )
+    ap.add_argument(
         "--resize",
         default="",
         help="WxH: fit every image inside it, aspect kept, white padding "
@@ -105,6 +110,8 @@ def main():
             if img is None:
                 continue
             key = p.stem.replace("img_", "")
+            if a.litfl_numeric:
+                key = "9" + key
             cv2.imwrite(str(a.out / "test" / f"{key}.png"), fit(img))
             rows += rows_for(key, 500)
     with open(a.out / "test.csv", "w", newline="") as f:
