@@ -24,6 +24,9 @@ try:
 except Exception:  # noqa: BLE001
     HAVE_RENDERER = False
 renderer = pytest.mark.skipif(not HAVE_RENDERER, reason="ecg-torch-renderer (ecg_gpu) not installed")
+# memory-heavy (trainings, the 100 MB networks): with pytest-xdist run them on one worker
+# (`-n 2 --dist loadgroup`), or two of them side by side exhaust a 7 GB machine
+pytestmark = pytest.mark.xdist_group("heavy")
 
 
 @pytest.fixture(autouse=True)

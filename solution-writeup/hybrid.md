@@ -124,13 +124,14 @@ most 0.2 dB of PMcardio's lead.
 
 ## 8. Next (from our runs and a full read of the Kaggle write-ups)
 
-1. **Row registration off** (PM dev +0.35; LITFL closure better on every page group): whole-database
-   pair running.
+1. **Row registration off** (PM dev +0.35; LITFL closure better on every page group). Whole
+   databases (both runs hit the 6 h job limit): PM +0.26 dB on 3,283 ECGs (54.7%), Kaggle +0.03 on
+   3,510 images (39.9%). Candidate default, waiting for the owner's ok.
 2. **Column-wise distribution loss** for the row network (softmax over the height with a Gaussian
    target, CE or JSD, plus a signal-level loss through a soft-argmax): +1 dB for Kaggle's 8th place.
 3. **Geometry jitter** when cutting the training strips (5th, 8th, 9th, 12th, 21st: training on
    imperfect rectification beats training on perfect rectification).
-4. **Flip TTA** of the row network (in the code, off; dev runs going).
+4. **Flip TTA** of the row network: mixed (PM dev +0.11, Kaggle dev −0.06) at twice the row network's time; off.
 5. **Post-correction network** after extraction (27th place +0.4-0.6 dB; 24th: cross-row attention
    learns Einthoven) to fill failed leads and fix row timing.
 
@@ -159,11 +160,11 @@ Weights trained on Kaggle strips are not released.
 
 ## Tests and speed (v1.1)
 
-`pytest tests` (232 tests, 88% line coverage) reads synthetic pages with exact ground truth under every `Config` switch, every library layout and real LITFL pages, runs the optional networks as tiny ONNX stand-ins, trains every network script for two CPU steps and runs the evaluators on fake databases. `tests/test_golden.py` stores the signals of 16 fixed cases; a change meant to keep the results must keep their md5 (`ECGDIG_GOLDEN_EXACT=1`). The default hybrid reading (row step 1 + page v3) takes 78 s for 4 LITFL pages on 2 vCPU instead of 146 s (−46%): within one call, the classical and the page-network readings share the rectification, the ink maps, the row network's strips and the page network's maps, and the orientation check reuses the evidence of the first reading. The outputs are identical (md5 of the 16 golden cases and of 24 further LITFL pages).
+`pytest tests` (237 tests, 89% line coverage) reads synthetic pages with exact ground truth under every `Config` switch, every library layout and real LITFL pages, runs the optional networks as tiny ONNX stand-ins, trains every network script for two CPU steps and runs the evaluators on fake databases. `tests/test_golden.py` stores the signals of 16 fixed cases; a change meant to keep the results must keep their md5 (`ECGDIG_GOLDEN_EXACT=1`). The default hybrid reading (row step 1 + page v3) takes 78 s for 4 LITFL pages on 2 vCPU instead of 146 s (−46%): within one call, the classical and the page-network readings share the rectification, the ink maps, the row network's strips and the page network's maps, and the orientation check reuses the evidence of the first reading. The outputs are identical (md5 of the 16 golden cases and of 24 further LITFL pages).
 
 ## Changelog
 
 | Version | Date | Commit | Change |
 |---|---|---|---|
 | v1.0 | 2026-11-28 | `7baf9b1` | first write-up |
-| v1.1 | 2026-11-29 | `76b68b8` | speed-ups with identical outputs (per-call caches); test suite with golden outputs ("Tests and speed") |
+| v1.1 | 2026-11-29 | `76b68b8` | speed-ups with identical outputs (per-call caches); test suite with golden outputs ("Tests and speed"); next steps updated (registration off on the whole databases, flip TTA mixed) |

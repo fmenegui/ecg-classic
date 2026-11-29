@@ -15,6 +15,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import cases  # noqa: E402
 
 EXACT = os.environ.get("ECGDIG_GOLDEN_EXACT", "") == "1"
+# memory-heavy (trainings, the 100 MB networks): with pytest-xdist run them on one worker
+# (`-n 2 --dist loadgroup`), or two of them side by side exhaust a 7 GB machine
+pytestmark = pytest.mark.xdist_group("heavy")
 
 
 @pytest.fixture(scope="module")

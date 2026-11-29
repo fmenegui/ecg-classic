@@ -720,7 +720,7 @@ Local check on 2 E0 pages blurred by sigma 5 px (classical reader, unaligned SNR
 | 46164814068 / 46164819000 | PM dev / Kaggle dev, **page v4b** (page_best.onnx of step 6,000 of the continuation) + step 1 row network | PM 300 ECGs (5%): 11.42 → **11.33 (−0.09)**, PCC 0.761 → 0.759, failed leads 9.5 → 10.0%, Kaggle metric 13.46 → 13.44; padding +0.65, rotation +0.20; screens −1.04, crumpled −0.99, doogee −0.96, brightness −0.27, digital −0.26. Kaggle 540 (6.1%): 19.46 → 19.46 (±0.00). Worse than the step-9,000 checkpoint of page v4 (+0.12): longer training on the harsher degradations does not help; **not adopted** | free |
 | 46164816548 | PM dev, page v4b + `restore=classical` | 300 ECGs: 11.42 → 11.49 (+0.07), PCC 0.761 → 0.771, failed 9.5 → 9.0%; blur +0.76, perspective +1.08, padding +0.56, resolution +0.23 (page v4 partial + restore: 11.70) | free |
 | 46164821599 / 46164824018 | PM dev / Kaggle dev, **restorer v2** (learned, `restore_model_run` 46140621820) + page v3 | PM 300 ECGs: 11.42 → **11.38 (−0.04)**, PCC 0.761 → 0.765, failed leads 9.5 → 9.3%, Kaggle metric 13.46 → 13.36; resolution **+0.64** (failed 15.0 → 9.3%), but blur −0.57 (failed 24.6 → 32.9%; the classical one gave +0.88), padding −0.57, perspective −0.32. Kaggle 513 of 540 (one shard failed): ±0.00 (gate off). Local check: the gate leaves clean pages untouched; a page blurred by 5 px comes out sharper with a fainter trace and no invented beats. **Not adopted**: the classical restorer is better on blur | free |
-| 46186575361 / 46186577827 | PM dev / Kaggle dev, left-right **flip TTA** of the row network (`inkmodel.ROW_FLIP_TTA`, Kaggle 2nd/3rd/8th/9th: +0.15-0.3 dB) | Kaggle 540 (6.1%): 19.46 → **19.40 (−0.06)**, holdout 18.97 → 18.90 (−0.07): our row network is trained on mirrored-free strips and its mirrored reading is worse, the average with it costs more than the directional bias it cancels. PM dev still running at 23:10 UTC | free |
+| 46186575361 / 46186577827 | PM dev / Kaggle dev, left-right **flip TTA** of the row network (`inkmodel.ROW_FLIP_TTA`, Kaggle 2nd/3rd/8th/9th: +0.15-0.3 dB) | Kaggle 540 (6.1%): 19.46 → **19.40 (−0.06)**, holdout 18.97 → 18.90 (−0.07): our row network is trained on mirrored-free strips and its mirrored reading is worse, the average with it costs more than the directional bias it cancels. PM 300 ECGs (5%): 11.42 → **11.53 (+0.11)**, PCC 0.761 → 0.767, failed leads 9.5 → 8.5%, Kaggle metric on the PM leads 13.46 → 18.12 (digital 16.35 → 24.39: a few clean digital pages, which the linear mean amplifies); blur +0.61, screens +1.00, JPEG −0.22, scans −0.24. **Mixed (PM +0.11, Kaggle −0.06), not adopted**; it doubles the row network's time | free |
 | 46164959692 / 46164962660 | **Whole databases without the row registration** (`reg_min_shift_mm=99`), paired with the step 1 whole runs 45983262367 / 45983251431 | PM: 4,598 ECGs read before the 6 h job limit (the base run had 3,766); **3,283 ECGs in both (54.7%): 11.31 → 11.56 (+0.26)**, PCC 0.777 → 0.778, failed leads 8.2 → 8.2%, Kaggle metric on the PM leads 12.85 → 13.06; 56-scenario mean 11.83 → 12.01; JPEG +0.34, contrast +0.37, brightness +0.30, padding +0.19, resolution +0.18, perspective +0.12, blur +0.02, rotation −0.05. Kaggle: 11 of 20 shards cut at 6 h; **3,510 images in both (39.9%), 390 records: 19.57 → 19.60 (+0.03)**, holdout 19.34 → 19.36, every image type +0.02 to +0.08. Same sign as the dev runs on half of each database: **candidate default, waiting for the owner's ok** (the coverage is short of whole: both runs hit the 6 h limit, which the Nov 28 speed-up addresses) | free |
 | 46145610520 | LITFL, current default (step 1 + page v3), with the new cross-lead diagnostics (`benchmarks/litfl/crosslead.py`: limb and Goldberger closure per sample, lost QRS, beat timing, rhythm-vs-grid lag) | 102 of 102: layout 92.2%, rhythm strips 92.9%, gain 96%, all structure right 88.2%, coverage 0.994, Einthoven 0.307 (rowx2real 0.328, old default 0.350), 55.7 s per page. Flags on most pages; found on 0002: the beat registration across rows sheared the time axis by ~5 px per row (x0_rows 93.8 / 98.9 / 104.2 / 109.1 while the row starts agree within 1 px): I read 24 ms late, III 32 ms early; local run without it (`reg_min_shift_mm=99`): limb closure 1.60 -> 0.53 | free |
 | 46146712847 | Open-ECG-Digitizer on the 102 LITFL pages (own size) | A4500 0.25 USD/h, ~0.16 h, ~0.04 USD; 102 read in 335 s; layouts matched: 3x4+R1 48, 3x4 31, unknown 9, precordial 3x2 9 (e.g. 0050), others 5; 79% of the leads returned; closure (its output) limb median 0.565 (72 pages), Goldberger 0.588 (65) | ~0.04 USD |
@@ -735,8 +735,10 @@ Local check on 2 E0 pages blurred by sigma 5 px (classical reader, unaligned SNR
 
 ## 10. Nov 28: tests, golden outputs and speed (no change of the readings)
 
-- **Test suite**: 73 → 232 tests; line coverage **45% → 88%** of 10.8k lines (`pytest --cov`, all
-  packages: ecgdig 93%, hybrid 85%, benchmarks/kit/kaggle 80%). Functional tests read synthetic
+- **Test suite**: 73 → 237 tests; line coverage **45% → 89%** of 10.9k lines (`pytest --cov`, all
+  packages: ecgdig 92%, hybrid 90%, benchmarks 87%, kit 84%, kaggle 64% (its kernel runs in worker
+  processes); the documentation scripts are run from a scratch copy, so they are tested but not counted).
+  CI: the main job (no torch, no trained networks) 75%, plus a training-scripts job with torch CPU. Functional tests read synthetic
   pages with exact ground truth under every `Config` switch, eight page transforms, every layout of
   the library and six LITFL pages; the optional networks run as tiny ONNX stand-ins built in the
   test (`tests/tinymodels.py`) or as oracle predictors (grid phase, dewarp field); the training
@@ -754,6 +756,19 @@ Local check on 2 E0 pages blurred by sigma 5 px (classical reader, unaligned SNR
   same rows). Tried and dropped (no measurable gain, ±5% noise): index caching and preallocated
   buffers in `synth_refine` (it is 40% of the classical time; its cost is the K × n1² arithmetic
   itself, which cannot be reordered without changing the floating-point result).
+- **A/B on the development sets** (free runners, same models: step 1 + page v3; code before the
+  speed-ups, branch `perf-base` = 705fa48, vs after, 780f826): PM 46210789506 / 46210793782, Kaggle
+  46210791649 / 46210796115.
+  - Kaggle 540 of 540: 297 images bit-identical (11 of 20 shards entirely), the other 243 within
+    0.0002 dB, all-or-none per shard: the runners' CPUs differ between the two runs (onnxruntime and
+    numpy pick other SIMD kernels), not the code; no layout changed. Runner time **457 → 265
+    shard-minutes (−42%)**, longest shard 30 → 20 min.
+  - PM 300 of 300: 9 of 20 shards bit-identical, 7 within 5e-6 dB; larger changes only on pages whose
+    network reading hit the 300 s per-image limit in the base run (11 images at the limit → 4) and on
+    fragile choices of shards that ran on other CPUs. 11.40 → 11.43 dB (from the limit, not from a
+    method change). Image time **10.8 → 7.4 h (−31%)**, median 117 → 75 s per ECG.
+  - So the whole-database runs, which stopped at the 6 h job limit with 40-63% of the images, should
+    now cover more of each database.
 - **Found by the tests** (not changed, would change the output): on **12x1** pages the time axis
   is read ~16 ms late, the same on every lead (x0 0.4 mm right of the trace start; 3x4, 6x2: 0).
   Candidate probe: the start edge of tightly packed rows (pulse of the next row within 3 mm).

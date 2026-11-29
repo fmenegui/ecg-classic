@@ -132,7 +132,7 @@ See [`solution-writeup/hybrid.md`](solution-writeup/hybrid.md).
 
 ```bash
 pip install -e . pytest pytest-cov onnx onnxruntime matplotlib    # + torch, segmentation-models-pytorch for the training tests
-pytest -q tests --cov                               # 232 tests, 88% line coverage (~25 min on 2 vCPU; -n 2 with pytest-xdist needs ~3 GB per worker)
+pytest -q tests --cov                               # 237 tests, 89% line coverage (~25 min on 2 vCPU; with pytest-xdist use -n 2 --dist loadgroup and ~4 GB per worker)
 ECGDIG_GOLDEN_EXACT=1 pytest -q tests/test_golden.py   # the readings of 16 fixed cases, md5-exact (same machine)
 python -m ecgdig.synth data/test 15 heavy 3x4+1     # synthetic pages with ground truth
 python -m ecgdig.evaluate data/test                 # SNR per image and per lead

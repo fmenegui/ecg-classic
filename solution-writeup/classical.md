@@ -163,11 +163,11 @@ crumpled and bent photos) are where the reading of the trace itself fails, even 
 layout. On the middle scenarios (opacity, brightness, padding, JPEG, perspective) 20-45% of the
 pages get a wrong layout. The hybrid reader attacks both ([`hybrid.md`](hybrid.md)).
 
-**Candidates under test (Nov 28).**
+**Candidates under test (Nov 28-29).**
 
 | Change | PM dev | Kaggle dev | LITFL (no truth) |
 |---|---|---|---|
-| beat registration across rows off | +0.35 dB (hybrid) | +0.07 | Einthoven 0.307 → 0.286, Goldberger 0.512 → 0.483 |
+| beat registration across rows off | +0.35 dB (hybrid); whole database +0.26 on 54.7% | +0.07; whole set +0.03 on 39.9% | Einthoven 0.307 → 0.286, Goldberger 0.512 → 0.483 |
 | Wiener restoration of blurred pages, both readings kept | +0.16 dB (blur +0.91) | ±0 | |
 
 ## 9. Lessons
@@ -195,11 +195,11 @@ Every run: [`docs/experiments-log.md`](../docs/experiments-log.md).
 
 ## Tests and speed (v1.1)
 
-`pytest tests` (232 tests, 88% line coverage) reads synthetic pages with exact ground truth under every `Config` switch, every library layout and real LITFL pages, runs the optional networks as tiny ONNX stand-ins, trains every network script for two CPU steps and runs the evaluators on fake databases. `tests/test_golden.py` stores the signals of 16 fixed cases; a change meant to keep the results must keep their md5 (`ECGDIG_GOLDEN_EXACT=1`). The classical reading takes 157 s for 20 LITFL pages on 2 vCPU instead of 174 s (−10%): the orientation check reuses the evidence of the first reading, the tracker's transition cost is written out in its loop and the word classifier correlates all templates of one width at once. The outputs are identical (md5 of the 16 golden cases and of 24 further LITFL pages).
+`pytest tests` (237 tests, 89% line coverage) reads synthetic pages with exact ground truth under every `Config` switch, every library layout and real LITFL pages, runs the optional networks as tiny ONNX stand-ins, trains every network script for two CPU steps and runs the evaluators on fake databases. `tests/test_golden.py` stores the signals of 16 fixed cases; a change meant to keep the results must keep their md5 (`ECGDIG_GOLDEN_EXACT=1`). The classical reading takes 157 s for 20 LITFL pages on 2 vCPU instead of 174 s (−10%): the orientation check reuses the evidence of the first reading, the tracker's transition cost is written out in its loop and the word classifier correlates all templates of one width at once. The outputs are identical (md5 of the 16 golden cases and of 24 further LITFL pages).
 
 ## Changelog
 
 | Version | Date | Commit | Change |
 |---|---|---|---|
 | v1.0 | 2026-11-28 | `7baf9b1` | first write-up |
-| v1.1 | 2026-11-29 | `76b68b8` | speed-ups with identical outputs (per-call caches); test suite with golden outputs ("Tests and speed") |
+| v1.1 | 2026-11-29 | `76b68b8` | speed-ups with identical outputs; test suite with golden outputs ("Tests and speed"); registration-off whole-database numbers |
