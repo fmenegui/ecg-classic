@@ -8,6 +8,7 @@ Patches only paths and the device count: /kaggle/input/physionet-ecg-image-digit
 gets no image; shell lines (!pip, !ls) and the final clean-up are dropped. The digitised series
 stay in $TS_WORK/outputs/digitalised/<id>.series.npy for to_npz.py.
 """
+
 from __future__ import annotations
 
 import json
@@ -49,9 +50,11 @@ def convert(nb_path, out_path):
     s = re.sub(r"if n\s*<\s*10 and gpu_id\s*==\s*0\s*:", "if False:", s)
     s = re.sub(r"\bp1\.start\(\)", "pass", s)
     s = re.sub(r"\bp1\.join\(\)", "pass", s)
-    head = ("import os, sys\nimport matplotlib\nmatplotlib.use('Agg')\n"
-            "import matplotlib.pyplot as plt\nplt.show = lambda *a, **k: None\n"
-            "from timeit import default_timer as timer\n")
+    head = (
+        "import os, sys\nimport matplotlib\nmatplotlib.use('Agg')\n"
+        "import matplotlib.pyplot as plt\nplt.show = lambda *a, **k: None\n"
+        "from timeit import default_timer as timer\n"
+    )
     open(out_path, "w").write(head + s + "\n")
 
 

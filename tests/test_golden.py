@@ -4,6 +4,7 @@ A speed-up or clean-up that is meant to keep the results is checked here. By def
 must agree to within 1e-3 mV everywhere (other CPUs and library builds round differently); with
 ECGDIG_GOLDEN_EXACT=1 the md5 of the signals rounded to 1e-6 must match (same machine).
 Cases with the trained networks run only where those files exist (ECGDIG_GOLDEN_MODELS)."""
+
 import os
 import sys
 
@@ -25,6 +26,7 @@ def tiny(tmp_path_factory):
     pytest.importorskip("onnx")
     pytest.importorskip("onnxruntime")
     import tinymodels
+
     d = str(tmp_path_factory.mktemp("tiny"))
     tinymodels.build(d)
     return d
@@ -53,6 +55,7 @@ def test_golden(name, spec, kw, needs, request):
 def test_tiny_models_contract(tiny):
     """The stand-ins follow the trained networks' I/O contract (names, shapes)."""
     import onnxruntime as ort
+
     x = np.random.default_rng(0).random((1, 3, 64, 96), dtype=np.float32)
     row = ort.InferenceSession(os.path.join(tiny, "row.onnx"), providers=["CPUExecutionProvider"])
     page = ort.InferenceSession(os.path.join(tiny, "page.onnx"), providers=["CPUExecutionProvider"])
@@ -63,8 +66,11 @@ def test_tiny_models_contract(tiny):
     np.testing.assert_allclose(lg, 40 * (1 - x[0].mean(0)) - 20, atol=1e-4)
 
 
-THREAD_CASES = [c for c in cases.CASES if c[0] in ("syn_3x4p1_med", "syn_fold", "litfl_0081", "syn_restore",
-                                                  "tiny_page_syn", "real_hybrid_0002")]
+THREAD_CASES = [
+    c
+    for c in cases.CASES
+    if c[0] in ("syn_3x4p1_med", "syn_fold", "litfl_0081", "syn_restore", "tiny_page_syn", "real_hybrid_0002")
+]
 
 
 @pytest.mark.parametrize("name,spec,kw,needs", THREAD_CASES, ids=[c[0] for c in THREAD_CASES])

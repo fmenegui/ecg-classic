@@ -25,12 +25,12 @@ OUT/test.csv (the competition's request: 12 leads, 2.5 s each, II 10 s) and OUT/
 (signals 12 x 5000 mV at 500 Hz, the printed segments). benchmarks/topsol/score_probe.py scores
 any reader on them.
 """
+
 from __future__ import annotations
 
 import argparse
 import csv
 import json
-import random
 import sys
 from pathlib import Path
 
@@ -40,10 +40,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "kit"))
 import make_kit as K  # noqa: E402
 
 W, H = 2200, 1700
-PPMM = 7.8                       # the reference lattice: 39 px per 5 mm
+PPMM = 7.8  # the reference lattice: 39 px per 5 mm
 ZERO = [703.5, 987.5, 1271.5, 1531.5]
-X0, X1 = 118.0, 2080.0           # 10 s
-GAIN = 79.0                      # px per mV
+X0, X1 = 118.0, 2080.0  # 10 s
+GAIN = 79.0  # px per mV
 ROWS_3x4 = [["I", "aVR", "V1", "V4"], ["II", "aVL", "V2", "V5"], ["III", "aVF", "V3", "V6"]]
 ROWS_6x2 = [["I", "V1"], ["II", "V2"], ["III", "V3"], ["aVR", "V4"], ["aVL", "V5"], ["aVF", "V6"]]
 VARIANTS = ["K0", "K1", "K2", "K3", "K4", "K5", "K6"]
@@ -82,8 +82,13 @@ def draw(ax, sig, v):
     for i, row in enumerate(rows):
         y0 = zero[i]
         # calibration pulse: 0.2 s, 1 mV, before the trace
-        ax.plot([X0 - 52, X0 - 44, X0 - 44, X0 - 8, X0 - 8, X0 - 2], [y0, y0, y0 - GAIN, y0 - GAIN, y0, y0],
-                color="k", lw=1.2, zorder=3)
+        ax.plot(
+            [X0 - 52, X0 - 44, X0 - 44, X0 - 8, X0 - 8, X0 - 2],
+            [y0, y0, y0 - GAIN, y0 - GAIN, y0, y0],
+            color="k",
+            lw=1.2,
+            zorder=3,
+        )
         n = len(row)
         for c, name in enumerate(row):
             rhythm = name.startswith("R:")
@@ -96,8 +101,17 @@ def draw(ax, sig, v):
             ax.plot(x, y, color="k", lw=1.1, zorder=3)
             if v != "K4":
                 # the reference keypoints sit ~10 px right of the column start, ~68 px below the zero line
-                ax.text(x[0] + 12, y0 + 68, lead, fontsize=13, family="DejaVu Sans", weight="bold",
-                        ha="left", va="center", zorder=4)
+                ax.text(
+                    x[0] + 12,
+                    y0 + 68,
+                    lead,
+                    fontsize=13,
+                    family="DejaVu Sans",
+                    weight="bold",
+                    ha="left",
+                    va="center",
+                    zorder=4,
+                )
             segs.append(dict(lead=lead, rhythm=rhythm, t0=t0, t1=t1))
     ax.text(40, 40, "25mm/s  10mm/mV", fontsize=11, family="DejaVu Sans")
     return segs
@@ -113,12 +127,15 @@ def main():
     ap.add_argument("--db", type=Path, default=None)
     a = ap.parse_args()
     import matplotlib
+
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
     import cv2
+    import matplotlib.pyplot as plt
+
     (a.out / "test").mkdir(parents=True, exist_ok=True)
     (a.out / "gt").mkdir(parents=True, exist_ok=True)
-    cache = a.out / ".records"; cache.mkdir(exist_ok=True)
+    cache = a.out / ".records"
+    cache.mkdir(exist_ok=True)
     db = a.db or (a.out / "ptbxl_database.csv")
     if not db.exists():
         db.write_bytes(K._get(K.BASE + "ptbxl_database.csv"))
@@ -132,32 +149,61 @@ def main():
             if v == "K6":
                 # our print-kit page (A4 landscape, 3x4+1R), drawn at 200 dpi then fitted in 2200 x 1700
                 fig = plt.figure(figsize=(K.PAGE_W / 25.4, K.PAGE_H / 25.4), dpi=200)
-                ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, K.PAGE_W); ax.set_ylim(K.PAGE_H, 0); ax.axis("off")
-                plan = dict(layout="3x4+1R", grid="red", pulse="left", trace_color="#000000", trace_mm=0.3,
-                            labels=True, separators=False)
-                gt = K.draw_page(ax, 200 + p, rec, plan, "probe")   # marker ids 800+ (pages < 250)
-                fig.savefig(png, dpi=200); plt.close(fig)
-                im = cv2.imread(str(png)); h, w = im.shape[:2]; k = min(W / w, H / h)
+                ax = fig.add_axes([0, 0, 1, 1])
+                ax.set_xlim(0, K.PAGE_W)
+                ax.set_ylim(K.PAGE_H, 0)
+                ax.axis("off")
+                plan = dict(
+                    layout="3x4+1R",
+                    grid="red",
+                    pulse="left",
+                    trace_color="#000000",
+                    trace_mm=0.3,
+                    labels=True,
+                    separators=False,
+                )
+                gt = K.draw_page(ax, 200 + p, rec, plan, "probe")  # marker ids 800+ (pages < 250)
+                fig.savefig(png, dpi=200)
+                plt.close(fig)
+                im = cv2.imread(str(png))
+                h, w = im.shape[:2]
+                k = min(W / w, H / h)
                 r = cv2.resize(im, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA)
-                outi = np.full((H, W, 3), 255, np.uint8); outi[(H - r.shape[0]) // 2:(H - r.shape[0]) // 2 + r.shape[0],
-                                                                (W - r.shape[1]) // 2:(W - r.shape[1]) // 2 + r.shape[1]] = r
+                outi = np.full((H, W, 3), 255, np.uint8)
+                outi[
+                    (H - r.shape[0]) // 2 : (H - r.shape[0]) // 2 + r.shape[0],
+                    (W - r.shape[1]) // 2 : (W - r.shape[1]) // 2 + r.shape[1],
+                ] = r
                 cv2.imwrite(str(png), outi)
                 segs = [dict(lead=s["lead"], rhythm=s["rhythm"], t0=s["t0"], t1=s["t1"]) for s in gt["segments"]]
             else:
                 fig = plt.figure(figsize=(W / 200, H / 200), dpi=200)
-                ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, W); ax.set_ylim(H, 0); ax.axis("off")
-                if v == "K3":   # the whole page 8% smaller, centred
+                ax = fig.add_axes([0, 0, 1, 1])
+                ax.set_xlim(0, W)
+                ax.set_ylim(H, 0)
+                ax.axis("off")
+                if v == "K3":  # the whole page 8% smaller, centred
                     s = 0.92
-                    ax.set_xlim(-(W / s - W) / 2, W + (W / s - W) / 2); ax.set_ylim(H + (H / s - H) / 2, -(H / s - H) / 2)
+                    ax.set_xlim(-(W / s - W) / 2, W + (W / s - W) / 2)
+                    ax.set_ylim(H + (H / s - H) / 2, -(H / s - H) / 2)
                 segs = draw(ax, rec["signal"], v)
-                fig.savefig(png, dpi=200); plt.close(fig)
-            np.savez_compressed(a.out / "gt" / f"{key}.npz", signals=rec["signal"], leads=np.array(K.LEADS),
-                                segments=json.dumps(segs), ecg_id=int(float(rec["ecg_id"])), variant=v)
+                fig.savefig(png, dpi=200)
+                plt.close(fig)
+            np.savez_compressed(
+                a.out / "gt" / f"{key}.npz",
+                signals=rec["signal"],
+                leads=np.array(K.LEADS),
+                segments=json.dumps(segs),
+                ecg_id=int(float(rec["ecg_id"])),
+                variant=v,
+            )
             n = 1250
             rows += [(key, L, 500, 4 * n if L == "II" else n) for L in K.LEADS]
         print(v, "done", flush=True)
     with open(a.out / "test.csv", "w", newline="") as f:
-        w = csv.writer(f); w.writerow(["id", "lead", "fs", "number_of_rows"]); w.writerows(rows)
+        w = csv.writer(f)
+        w.writerow(["id", "lead", "fs", "number_of_rows"])
+        w.writerows(rows)
     print(len(rows) // 12, "pages in", a.out)
 
 

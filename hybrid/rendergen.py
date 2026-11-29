@@ -22,6 +22,7 @@ largest loss of the classical reader. Columns the camera did not see get no labe
 Signals come from the same PTB-XL bank as rowgen (ECG_BANK, evaluation records already removed).
 Verified on CPU: the metadata places the source signal within ~0.1 px of the drawn trace centre.
 """
+
 from __future__ import annotations
 
 import os
@@ -30,19 +31,21 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-R = 10.0   # px/mm of the strips (ecgdig's rectified image)
+R = 10.0  # px/mm of the strips (ecgdig's rectified image)
 
 
 class TorchStrips:
     def __init__(self, device, size=512, page_hw=(1920, 2712), pages=2, seed=0, photo_frac=0.0):
         from ecg_gpu import ECGSupervisionLayer, RenderConfig
-        if os.environ.get("RENDER_PAGE"):            # e.g. "1060x1500" for a small CPU test
+
+        if os.environ.get("RENDER_PAGE"):  # e.g. "1060x1500" for a small CPU test
             page_hw = tuple(int(v) for v in os.environ["RENDER_PAGE"].split("x"))
         self.dev = torch.device(device)
         self.size, self.pages, self.photo_frac = size, pages, photo_frac
-        self.synth = ECGSupervisionLayer(fs=500, config=RenderConfig(height=page_hw[0], width=page_hw[1]),
-                                         photo=False).to(self.dev)
-        self.synth.train()   # random capture parameters on every call
+        self.synth = ECGSupervisionLayer(
+            fs=500, config=RenderConfig(height=page_hw[0], width=page_hw[1]), photo=False
+        ).to(self.dev)
+        self.synth.train()  # random capture parameters on every call
         p = os.environ.get("ECG_BANK", "")
         self.bank = np.load(p, mmap_mode="r") if p and os.path.exists(p) else None
         self.rng = np.random.default_rng(seed)
@@ -53,6 +56,7 @@ class TorchStrips:
             x = np.stack([np.asarray(self.bank[i], np.float32) for i in idx])
         else:
             from ecgdig.synth import synth_signals
+
             x = np.stack([synth_signals(self.rng)[:, :5000].astype(np.float32) for _ in range(n)])
         return torch.from_numpy(np.nan_to_num(x)).to(self.dev)
 
@@ -66,12 +70,12 @@ class TorchStrips:
             rb = self.synth.render_batch(sig, stage="image", photo=True, return_field=True)
             got = [rectify(rb.image[q].float(), rb.inverse_field[q].float()) for q in range(len(sig))]
             img = torch.stack([g[0] for g in got]).clamp(0, 1)
-            seen = torch.stack([g[1] for g in got]).float()[:, None]          # (P, 1, H, W)
+            seen = torch.stack([g[1] for g in got]).float()[:, None]  # (P, 1, H, W)
         else:
             rb = self.synth.render_batch(sig, stage="all", photo=False, return_instances=True)
-            img = rb.image.float().clamp(0, 1)                   # (P, 3, H, W)
+            img = rb.image.float().clamp(0, 1)  # (P, 3, H, W)
             seen = None
-        ref = rb.reference.float()                               # (P, 12, T) mV, source
+        ref = rb.reference.float()  # (P, 12, T) mV, source
         m = {k: (v.float() if torch.is_tensor(v) else v) for k, v in rb.metadata.items()}
         P, _, H, W = img.shape
         fs = float(m["sample_rate_hz"][0]) if "sample_rate_hz" in m else 500.0
@@ -89,11 +93,14 @@ class TorchStrips:
         j = torch.arange(S, device=self.dev, dtype=torch.float32)
         for _ in range(n):
             p, ks = rows[int(self.rng.integers(len(rows)))]
-            ppm = float(m["ppm"][p]); sp = float(m["speed"][p]); g = float(m["gain"][p])
-            s = ppm / R                                          # page px per strip px
+            ppm = float(m["ppm"][p])
+            sp = float(m["speed"][p])
+            g = float(m["gain"][p])
+            s = ppm / R  # page px per strip px
             base = float(np.mean([float(m["baseline"][p, k]) for k in ks]))
             yc = base + float(np.clip(self.rng.normal(0, 1.5), -4, 4)) * ppm
-            x_lo = min(float(m["x0"][p, k]) for k in ks); x_hi = max(float(m["x1"][p, k]) for k in ks)
+            x_lo = min(float(m["x0"][p, k]) for k in ks)
+            x_hi = max(float(m["x1"][p, k]) for k in ks)
             span = S * s
             xs = float(self.rng.uniform(x_lo - 0.3 * span, max(x_lo - 0.3 * span + 1, x_hi - 0.7 * span)))
             # page coordinates (pixel-centre convention) of the strip pixel centres
@@ -101,29 +108,34 @@ class TorchStrips:
             py = yc + (j - S / 2) * s
             gx = (px + 0.5) / W * 2 - 1
             gy = (py + 0.5) / H * 2 - 1
-            grid = torch.stack(torch.meshgrid(gy, gx, indexing="ij")[::-1], -1)[None]   # (1, S, S, 2) as (x, y)
-            xs_out.append(F.grid_sample(img[p:p + 1], grid, mode="bilinear", padding_mode="border",
-                                        align_corners=False)[0])
+            grid = torch.stack(torch.meshgrid(gy, gx, indexing="ij")[::-1], -1)[None]  # (1, S, S, 2) as (x, y)
+            xs_out.append(
+                F.grid_sample(img[p : p + 1], grid, mode="bilinear", padding_mode="border", align_corners=False)[0]
+            )
             # label: the row's signal height in every strip column
             yl = torch.full((S,), float("nan"), device=self.dev)
             for k in ks:
-                x0 = float(m["x0"][p, k]); x1 = float(m["x1"][p, k]); s0 = float(m["start_s"][p, k])
-                sgn = float(m["amplitude_sign"][p, k]); lead = int(m["lead_id"][p, k])
+                x0 = float(m["x0"][p, k])
+                x1 = float(m["x1"][p, k])
+                s0 = float(m["start_s"][p, k])
+                sgn = float(m["amplitude_sign"][p, k])
+                lead = int(m["lead_id"][p, k])
                 inside = (px >= x0) & (px <= x1)
                 if not inside.any():
                     continue
                 t = s0 + (px + 0.5 - x0) / (ppm * sp)
                 ti = (t * fs).clamp(0, ref.shape[-1] - 1.001)
-                i0 = ti.floor().long(); fr = ti - i0
+                i0 = ti.floor().long()
+                fr = ti - i0
                 v = ref[p, lead, i0] * (1 - fr) + ref[p, lead, (i0 + 1).clamp(max=ref.shape[-1] - 1)] * fr
                 yp = float(m["baseline"][p, k]) - sgn * v * g * ppm
                 yl = torch.where(inside, (yp - yc) / s + S / 2, yl)
             lab = torch.zeros((S, S), device=self.dev)
             ok = torch.isfinite(yl)
-            if seen is not None:   # no label where the camera did not see the trace
+            if seen is not None:  # no label where the camera did not see the trace
                 ly = yc + (torch.nan_to_num(yl, nan=0.0) - S / 2) * s
                 g1 = torch.stack([(px + 0.5) / W * 2 - 1, (ly + 0.5) / H * 2 - 1], -1)[None, None]
-                vis = F.grid_sample(seen[p:p + 1], g1, align_corners=False)[0, 0, 0]
+                vis = F.grid_sample(seen[p : p + 1], g1, align_corners=False)[0, 0, 0]
                 ok = ok & (vis > 0.99)
             i = torch.floor(torch.nan_to_num(yl, nan=-10.0)).long()
             f = torch.nan_to_num(yl, nan=0.0) - i
@@ -143,8 +155,11 @@ def rectify(photo, field, iters=20):
     _, H, W = photo.shape
     f = field.float()
     ok = (f.abs() <= 1.2).all(-1)
-    ys, xs = torch.meshgrid(torch.arange(H, device=dev, dtype=torch.float32),
-                            torch.arange(W, device=dev, dtype=torch.float32), indexing="ij")
+    ys, xs = torch.meshgrid(
+        torch.arange(H, device=dev, dtype=torch.float32),
+        torch.arange(W, device=dev, dtype=torch.float32),
+        indexing="ij",
+    )
     px = torch.stack([(xs + 0.5) / W * 2 - 1, (ys + 0.5) / H * 2 - 1], -1)
     sel = ok.flatten().nonzero()[:, 0]
     if len(sel) < 100:
@@ -153,11 +168,16 @@ def rectify(photo, field, iters=20):
     A_ = torch.cat([px.reshape(-1, 2)[sel], torch.ones(len(sel), 1, device=dev)], 1)
     M = torch.linalg.lstsq(A_.cpu(), f.reshape(-1, 2)[sel].cpu()).solution.to(dev)
     A, b = M[:2].T, M[2]
-    c = px   # the flat page has the photo's size
+    c = px  # the flat page has the photo's size
     p = (c - b) @ torch.linalg.inv(A).T
-    fx = torch.zeros_like(f); fy = torch.zeros_like(f)
-    fx[:, 1:-1] = (f[:, 2:] - f[:, :-2]) / (4 / W); fx[:, 0] = fx[:, 1]; fx[:, -1] = fx[:, -2]
-    fy[1:-1] = (f[2:] - f[:-2]) / (4 / H); fy[0] = fy[1]; fy[-1] = fy[-2]
+    fx = torch.zeros_like(f)
+    fy = torch.zeros_like(f)
+    fx[:, 1:-1] = (f[:, 2:] - f[:, :-2]) / (4 / W)
+    fx[:, 0] = fx[:, 1]
+    fx[:, -1] = fx[:, -2]
+    fy[1:-1] = (f[2:] - f[:-2]) / (4 / H)
+    fy[0] = fy[1]
+    fy[-1] = fy[-2]
     stack = torch.cat([f, fx, fy], -1).permute(2, 0, 1)[None]
     for _ in range(iters):
         s_ = F.grid_sample(stack, p[None], align_corners=False, padding_mode="border")[0].permute(1, 2, 0)
@@ -177,9 +197,16 @@ def rectify(photo, field, iters=20):
 
 if __name__ == "__main__":
     import sys
+
     import cv2
-    ts = TorchStrips("cuda" if torch.cuda.is_available() else "cpu", size=384, page_hw=(1060, 1500), pages=1,
-                     photo_frac=float(sys.argv[2]) if len(sys.argv) > 2 else 0.0)
+
+    ts = TorchStrips(
+        "cuda" if torch.cuda.is_available() else "cpu",
+        size=384,
+        page_hw=(1060, 1500),
+        pages=1,
+        photo_frac=float(sys.argv[2]) if len(sys.argv) > 2 else 0.0,
+    )
     x, y = ts.batch(6)
     tiles = []
     for a, b in zip(x, y):

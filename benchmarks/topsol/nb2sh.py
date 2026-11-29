@@ -5,8 +5,8 @@
 /kaggle/input -> $TS_INPUT, /kaggle/working -> $TS_WORK; %env X=Y -> export X=Y; !cmd -> cmd;
 %%capture and other magics dropped. The 4th place solution (tomoon33) is written this way.
 """
+
 import json
-import re
 import shlex
 import sys
 

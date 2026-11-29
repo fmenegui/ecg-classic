@@ -1,7 +1,8 @@
 """Merge the shards of the stage oracle and write the attribution report.
 
-    python benchmarks/oracle/summarize.py shards_dir/ out_dir/
+python benchmarks/oracle/summarize.py shards_dir/ out_dir/
 """
+
 from __future__ import annotations
 
 import json
@@ -13,13 +14,16 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import metrics as MT  # noqa: E402
+
 READINGS = ["photo", "photo+cal", "rectified", "rectified+cal", "document", "document+cal"]
 
-STEPS = [("geometry (perspective, curl, folds, crop)", "photo", "rectified"),
-         ("capture appearance (light, blur, noise, screen)", "rectified", "document"),
-         ("layout + calibration on the photo", "photo", "photo+cal"),
-         ("layout + calibration on the flat document", "document", "document+cal"),
-         ("everything (photo -> clean flat page with known calibration)", "photo", "document+cal")]
+STEPS = [
+    ("geometry (perspective, curl, folds, crop)", "photo", "rectified"),
+    ("capture appearance (light, blur, noise, screen)", "rectified", "document"),
+    ("layout + calibration on the photo", "photo", "photo+cal"),
+    ("layout + calibration on the flat document", "document", "document+cal"),
+    ("everything (photo -> clean flat page with known calibration)", "photo", "document+cal"),
+]
 
 
 def _kaggle(recs, nm):
@@ -35,20 +39,31 @@ def _row(recs, nm):
 
 
 def table(recs, title):
-    out = [f"### {title} ({len(recs)} pages)", "",
-           "| Reading | n | Kaggle score (dB) | median image (dB) | PM SNR (dB) | PM PCC | PM failed leads |",
-           "|---|---|---|---|---|---|---|"]
+    out = [
+        f"### {title} ({len(recs)} pages)",
+        "",
+        "| Reading | n | Kaggle score (dB) | median image (dB) | PM SNR (dB) | PM PCC | PM failed leads |",
+        "|---|---|---|---|---|---|---|",
+    ]
     rows = {}
     for nm in READINGS:
         k, med, pm, n = _row(recs, nm)
         rows[nm] = (k, pm)
         if n:
-            out.append(f"| {nm} | {n} | {k:.2f} | {med:.2f} | {pm['snr']:.2f} | {pm['pcc']:.3f} | {100 * pm['failure']:.1f}% |")
-    out += ["", "| Stage replaced by its truth | Kaggle gain (dB) | PM SNR gain (dB) | PM failed leads |", "|---|---|---|---|"]
+            out.append(
+                f"| {nm} | {n} | {k:.2f} | {med:.2f} | {pm['snr']:.2f} | {pm['pcc']:.3f} | {100 * pm['failure']:.1f}% |"
+            )
+    out += [
+        "",
+        "| Stage replaced by its truth | Kaggle gain (dB) | PM SNR gain (dB) | PM failed leads |",
+        "|---|---|---|---|",
+    ]
     for label, a, b in STEPS:
         if a in rows and b in rows and np.isfinite(rows[a][0]) and np.isfinite(rows[b][0]):
-            out.append(f"| {label} | {rows[b][0] - rows[a][0]:+.2f} | {rows[b][1]['snr'] - rows[a][1]['snr']:+.2f} | "
-                       f"{100 * rows[a][1]['failure']:.1f}% -> {100 * rows[b][1]['failure']:.1f}% |")
+            out.append(
+                f"| {label} | {rows[b][0] - rows[a][0]:+.2f} | {rows[b][1]['snr'] - rows[a][1]['snr']:+.2f} | "
+                f"{100 * rows[a][1]['failure']:.1f}% -> {100 * rows[b][1]['failure']:.1f}% |"
+            )
     return out + [""]
 
 
@@ -61,11 +76,15 @@ def main():
     bad = [r for r in recs if "error" in r]
     recs = [r for r in recs if "error" not in r]
     (dst / "results.json").write_text(json.dumps(recs))
-    md = ["# Stage oracle: where the classical reader loses dB", "",
-          f"{len(recs)} pages rendered by ecg-torch-renderer from PTB-XL fold 10 (never used in training), "
-          f"{len(bad)} pages failed to render. Each page is read six times, one stage at a time replaced by its "
-          "truth (see `benchmarks/oracle/run.py`). Kaggle = official metric (mean of linear image SNRs); "
-          "PM = PMcardio style (failure counts as 0 dB / PCC 0).", ""]
+    md = [
+        "# Stage oracle: where the classical reader loses dB",
+        "",
+        f"{len(recs)} pages rendered by ecg-torch-renderer from PTB-XL fold 10 (never used in training), "
+        f"{len(bad)} pages failed to render. Each page is read six times, one stage at a time replaced by its "
+        "truth (see `benchmarks/oracle/run.py`). Kaggle = official metric (mean of linear image SNRs); "
+        "PM = PMcardio style (failure counts as 0 dB / PCC 0).",
+        "",
+    ]
     md += table(recs, "All pages")
     st = defaultdict(list)
     for r in recs:
@@ -92,9 +111,13 @@ def main():
             wrong["gain"] += 1
         if not d.get("ok", True):
             wrong["no reading"] += 1
-    md += ["### Calibration read on the flat document (auto)", "",
-           f"speed wrong on {wrong['speed']} pages, gain wrong on {wrong['gain']}, no reading on {wrong['no reading']} "
-           f"of {len(recs)}.", ""]
+    md += [
+        "### Calibration read on the flat document (auto)",
+        "",
+        f"speed wrong on {wrong['speed']} pages, gain wrong on {wrong['gain']}, no reading on {wrong['no reading']} "
+        f"of {len(recs)}.",
+        "",
+    ]
     (dst / "report.md").write_text("\n".join(md))
     print("\n".join(md))
 

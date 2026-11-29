@@ -16,21 +16,31 @@ Score (informal log-likelihood, independent terms):
             space (least-squares residual)
   duplicate the same lead in two strips at the same instant must coincide
 """
+
 from __future__ import annotations
 
 import warnings
 
-import numpy as np
 import cv2
+import numpy as np
 from scipy.ndimage import median_filter
 
-from .layouts import LIBRARY, LEAD_NAMES, LIMB_COEF, is_limb
 from . import ocr
+from .layouts import LEAD_NAMES, LIBRARY, LIMB_COEF, is_limb
 
-FAMILIES = ["3x4", "3x4-cabrera", "6x2", "6x2-cabrera", "12x1", "12x1-cabrera",
-            "6x1-prec", "6x1-limb", "6x1-limb-cabrera"]
+FAMILIES = [
+    "3x4",
+    "3x4-cabrera",
+    "6x2",
+    "6x2-cabrera",
+    "12x1",
+    "12x1-cabrera",
+    "6x1-prec",
+    "6x1-limb",
+    "6x1-limb-cabrera",
+]
 STRIPS3 = [True]
-ROW_DROP = [True]    # hypotheses that leave out edge rows (frame, ruler)
+ROW_DROP = [True]  # hypotheses that leave out edge rows (frame, ruler)
 DROP_COST = [4.0]
 DROP_LIMB_GAIN = [0.25]
 DROP_NEAR = [0.88]
@@ -65,7 +75,6 @@ def _sign(name):
     return -1.0 if name == "-aVR" else 1.0
 
 
-
 def _limb_ratio(V, A):
     """Relative Einthoven/Goldberger residual: V (n, T) measurements, A (n, 2) coefficients
     on (I, II). Least squares per instant, vectorized by pattern of valid samples."""
@@ -84,11 +93,13 @@ def _limb_ratio(V, A):
         P = Am @ np.linalg.pinv(Am)
         X = V[m][:, ts]
         Rz = X - P @ X
-        num += float((Rz ** 2).sum()); den += float((X ** 2).sum())
+        num += float((Rz**2).sum())
+        den += float((X**2).sum())
         nt += len(ts)
     if den <= 0:
         return np.nan, nt
     return float(np.sqrt(num / den)), nt
+
 
 class Ctx:
     """Everything the engine needs, already measured by the pipeline."""
@@ -101,8 +112,10 @@ class Ctx:
         self.t = np.arange(0.0, duration, 0.01)  # 100 Hz grid for scoring
         self.vals = [self._row_px(r) for r in range(self.n)]
         self.words = self._read_words()
-        self.bnd = {r: {q: self._boundary_evidence(r, q) for q in sorted({f for v in FRACS.values() for f in v})}
-                    for r in range(self.n)}
+        self.bnd = {
+            r: {q: self._boundary_evidence(r, q) for q in sorted({f for v in FRACS.values() for f in v})}
+            for r in range(self.n)
+        }
         if BND_RELATIVE[0]:
             # evidence relative to the row's own background: grid leakage, time marks or noise
             # give a "boundary" at any x; what counts is the position standing out
@@ -111,8 +124,7 @@ class Ctx:
             for r in range(self.n):
                 bg = float(np.median([self._boundary_evidence(r, q) for q in bgq]))
                 if bg > 0.05:
-                    self.bnd[r] = {q: float(np.clip((e - bg) / (1 - bg + 1e-6), 0, 1))
-                                   for q, e in self.bnd[r].items()}
+                    self.bnd[r] = {q: float(np.clip((e - bg) / (1 - bg + 1e-6), 0, 1)) for q, e in self.bnd[r].items()}
         if BND_COHERENT[0] and self.n >= 3:
             # a column boundary is the same in every row of the block; a QRS falling at the
             # position by chance shows up in one row only. Evidence seen in fewer than half
@@ -214,11 +226,11 @@ class Ctx:
                 if not np.isnan(t):
                     x = q["x0"] + i
                     if 0 <= x < W:
-                        m[max(0, int(t) - 2):min(H, int(b) + 3), x] = 1
+                        m[max(0, int(t) - 2) : min(H, int(b) + 3), x] = 1
         for p in self.pulses:  # pulses are not text
             if p is not None:
                 top = min(p["top"], p.get("top2", p["top"]))
-                m[max(0, int(top) - 3):int(p["foot"]) + 4, max(0, p["x_start"] - 3):p["x_end"] + 4] = 1
+                m[max(0, int(top) - 3) : int(p["foot"]) + 4, max(0, p["x_start"] - 3) : p["x_end"] + 4] = 1
         return cv2.dilate(m, np.ones((3, 3), np.uint8)) > 0
 
     def _read_words(self):
@@ -227,6 +239,7 @@ class Ctx:
         # (label touching a QRS).
         Bt = self.B
         from .extract import GRID_SEGS, clean_grid_segments
+
         if GRID_SEGS[0]:
             # pieces of monochrome grid stuck to the letters break up the isolated component
             Bt = clean_grid_segments(Bt, R)
@@ -238,14 +251,13 @@ class Ctx:
         for p in self.pulses:
             if p is not None:
                 top = min(p["top"], p.get("top2", p["top"]))
-                pulse_m[max(0, int(top) - 3):int(p["foot"]) + 4, max(0, p["x_start"] - 3):p["x_end"] + 4] = True
+                pulse_m[max(0, int(top) - 3) : int(p["foot"]) + 4, max(0, p["x_start"] - 3) : p["x_end"] + 4] = True
         iso = small[lab] & ~pulse_m
         txt = (iso | (Bt & ~tm)) & ~pulse_m
         if OCR_QRS_BARS[0]:
             # a long vertical line (dashed column separator, border) touching the label pushes
             # the word past the maximum height and it vanishes: vertical strokes > 6 mm are not letters
-            lv = cv2.morphologyEx(txt.astype(np.uint8), cv2.MORPH_OPEN,
-                                  np.ones((max(3, int(6 * R)), 1), np.uint8)) > 0
+            lv = cv2.morphologyEx(txt.astype(np.uint8), cv2.MORPH_OPEN, np.ones((max(3, int(6 * R)), 1), np.uint8)) > 0
             if lv.any():
                 txt = txt & ~cv2.dilate(lv.astype(np.uint8), np.ones((1, 3), np.uint8)).astype(bool)
         words = []
@@ -294,8 +306,7 @@ class Ctx:
             dn = (self.rows[r + 1] - y) if r + 1 < self.n else 30 * R
             ya, yb = max(0, int(y - 0.5 * up)), min(H, int(y + 0.5 * dn))
             xa, xb = max(0, int(xs - 25 * R)), min(W, int(xs + 15 * R))
-            win = cv2.morphologyEx((txt[ya:yb, xa:xb]).astype(np.uint8), cv2.MORPH_OPEN,
-                                   np.ones((3, 3), np.uint8))
+            win = cv2.morphologyEx((txt[ya:yb, xa:xb]).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
             # grid remnants become dots: remove components much smaller than a letter
             hl_ = hl if conf_ok else 2.5 * R
             n2, l2, st2, _ = cv2.connectedComponentsWithStats(win, connectivity=8)
@@ -308,9 +319,10 @@ class Ctx:
                 if not d or max(d.values()) < 0.4 or list(d) == ["I"]:
                     continue
                 box = (x0 + xa, y0 + ya, x1 + xa, y1 + ya)
-                dk = float(np.percentile(self.D[box[1]:box[3], box[0]:box[2]][win[y0:y1, x0:x1]], 90))
-                words.append(dict(box=box, row=r, x=box[0], dist=d, best=max(d.values()), h=y1 - y0,
-                                  single=False, dark=dk))
+                dk = float(np.percentile(self.D[box[1] : box[3], box[0] : box[2]][win[y0:y1, x0:x1]], 90))
+                words.append(
+                    dict(box=box, row=r, x=box[0], dist=d, best=max(d.values()), h=y1 - y0, single=False, dark=dk)
+                )
         if OCR_QRS_BARS[0]:
             # loose bars read as "I" repeated along a row are thin QRS (isolated peak of a
             # broken trace), not labels: a label appears once per segment. With >= 3 in a
@@ -365,7 +377,7 @@ class Ctx:
                 st = self._steep = [self._trace_mask_steep(k) for k in range(self.n)]
             tm = tm.copy()
             for k in range(self.n):
-                if k != r:   # not the row's own QRS: that also masks separator marks the tracker followed
+                if k != r:  # not the row's own QRS: that also masks separator marks the tracker followed
                     tm |= st[k]
         a, b = max(0, int(y - 4 * R)), min(H, int(y + 4 * R))
         hw_ = BND_HALF_MM[0]
@@ -384,7 +396,7 @@ class Ctx:
             if not np.isnan(t) and b - t >= 3 * self.R:
                 x = q["x0"] + i
                 if 0 <= x < W:
-                    m[max(0, int(t) - 2):min(H, int(b) + 3), max(0, x - 2):x + 3] = True
+                    m[max(0, int(t) - 2) : min(H, int(b) + 3), max(0, x - 2) : x + 3] = True
         return m
 
     def _trace_mask_thin(self):
@@ -395,7 +407,7 @@ class Ctx:
                 if not np.isnan(t) and b - t < 3 * self.R:  # non-vertical stretches only
                     x = q["x0"] + i
                     if 0 <= x < W:
-                        m[max(0, int(t) - 2):min(H, int(b) + 3), x] = True
+                        m[max(0, int(t) - 2) : min(H, int(b) + 3), x] = True
         return m
 
     # --------------------------------------------------------------- scoring
@@ -407,7 +419,7 @@ class Ctx:
         for r, row in enumerate(spec):
             k = len(row)
             if k == 0:
-                continue      # row outside the hypothesis (frame, ruler): not scored
+                continue  # row outside the hypothesis (frame, ruler): not scored
             for c, name in enumerate(row):
                 segs.append((r, k, c, name))
             # boundaries
@@ -418,7 +430,7 @@ class Ctx:
                 elif e > 0.3:
                     parts["bnd"] -= e - 0.3
         # OCR
-        for (r, k, c, name) in segs:
+        for r, k, c, name in segs:
             xs = float(self.x_of(r, c / k * self.duration)) / R
             lo = xs - (25 if c == 0 else 2.0)
             w = self.label_near(r, lo, xs + LABEL_HI[0], x_ref_mm=xs)
@@ -438,7 +450,7 @@ class Ctx:
         # (e.g. 6x1 on a 6x2 page with "V1".."V6" in the middle of the row)
         if _UNEXPLAINED[0]:
             starts = {}
-            for (r, k, c, name) in segs:
+            for r, k, c, _name in segs:
                 xs = float(self.x_of(r, c / k * self.duration)) / R
                 starts.setdefault(r, []).append((xs - (25 if c == 0 else 2.0), xs + LABEL_HI[0]))
             for w in self.words:
@@ -451,7 +463,7 @@ class Ctx:
         sig = {}
         has_grid = any(len(row) > 1 for row in spec)
         rhythm = []
-        for (r, k, c, name) in segs:
+        for r, k, c, name in segs:
             v = self.seg_signal(r, k, c, name)
             if has_grid and k == 1:
                 rhythm.append((v, name))
@@ -480,18 +492,21 @@ class Ctx:
             T = len(self.t)
             Vs, As = [], []
             for nme in limb_names:
-                with warnings.catch_warnings():   # columns no copy covers stay NaN (expected)
+                with warnings.catch_warnings():  # columns no copy covers stay NaN (expected)
                     warnings.simplefilter("ignore", RuntimeWarning)
                     arr = np.nanmean(np.stack([s for s, _ in sig[nme]]), 0) if len(sig[nme]) > 1 else sig[nme][0][0]
-                Vs.append(arr); As.append(LIMB_COEF[nme])
-            V = np.stack(Vs); A = np.array(As)
+                Vs.append(arr)
+                As.append(LIMB_COEF[nme])
+            V = np.stack(Vs)
+            A = np.array(As)
             T = len(self.t)
             ratio, ntest = _limb_ratio(V[:, ::2], A)
             if STRIPS3[0] and not has_grid and len(spec) <= 3 and np.isfinite(ratio):
                 # full strips: the physics must close in each quarter of the page. On a 3x4 read
                 # as 3 strips the first quarter really is I/II/III and closes; the others (aVR, V1, V4...) do not
-                Vq = V[:, ::2]; qn = Vq.shape[1] // 4
-                rq = [_limb_ratio(Vq[:, i * qn:(i + 1) * qn], A) for i in range(4)]
+                Vq = V[:, ::2]
+                qn = Vq.shape[1] // 4
+                rq = [_limb_ratio(Vq[:, i * qn : (i + 1) * qn], A) for i in range(4)]
                 rq = [x for x, nt in rq if nt > 20 and np.isfinite(x)]
                 if len(rq) >= 3:
                     ratio = max(ratio, max(rq))
@@ -507,7 +522,7 @@ class Ctx:
                 else:
                     parts["limb"] = (ref - ratio) * min(1.0, ntest / (0.25 * T))
         # duplicates
-        for nme, lst in sig.items():
+        for lst in sig.values():
             for i in range(len(lst)):
                 for j in range(i + 1, len(lst)):
                     a, b = lst[i][0], lst[j][0]
@@ -528,9 +543,14 @@ class Ctx:
             parts["rep"] = -(len(rhythm) - len(set(rhythm)))
         if getattr(self, "net", None):
             parts["net"] = float(sum(self.net_name_lr(r, k, c, name) for (r, k, c, name) in segs))
-        total = W_OCR * parts["ocr"] + W_BND * parts["bnd"] + W_LIMB * parts["limb"] + W_DUP * parts["dup"] \
-            + W_NET[0] * parts["net"] \
+        total = (
+            W_OCR * parts["ocr"]
+            + W_BND * parts["bnd"]
+            + W_LIMB * parts["limb"]
+            + W_DUP * parts["dup"]
+            + W_NET[0] * parts["net"]
             + 3.0 * parts.get("rep", 0.0)
+        )
         return total, parts
 
     # ------------------------------------------------------------- hypotheses
@@ -541,8 +561,9 @@ class Ctx:
         # vendor convention: 1 rhythm strip = II (GE, Philips, Mortara, Schiller);
         # 2 = V1 and II; 3 = V1, II, V5. Moderate prior: a read label or the physics can win.
         canon = {1: [{"II"}], 2: [{"V1", "II"}, {"V1", "II"}], 3: [{"V1", "II", "V5"}] * 3}.get(
-            len(rest_rows), [set()] * len(rest_rows))
-        for j, r in enumerate(rest_rows):
+            len(rest_rows), [set()] * len(rest_rows)
+        )
+        for j, _r in enumerate(rest_rows):
             best, best_n = -np.inf, None
             for nm in LEAD_NAMES:
                 sc, parts_ = self.score(spec + [[nm]])
@@ -569,13 +590,14 @@ class Ctx:
             if len(grid) > n_eff:
                 continue
             rest = n_eff - len(grid)
-            if (fam.startswith("12x1") or fam.startswith("6x1") or fam.startswith("3x1")
-                    or fam.startswith("3x2")) and rest:
+            if (
+                fam.startswith("12x1") or fam.startswith("6x1") or fam.startswith("3x1") or fam.startswith("3x2")
+            ) and rest:
                 continue
             if fam.startswith("3x1") and not STRIPS3[0]:
                 continue
             if (a or pos) and (fam.startswith("3x1") or fam.startswith("6x1") or fam.startswith("3x2")):
-                continue      # drop rows only to close a 12-lead page
+                continue  # drop rows only to close a 12-lead page
             if fam in ("3x1-v13", "3x1-v46", "3x2-prec"):
                 # precordial leads have no physics among themselves (nothing closes like
                 # Einthoven): only with a V label read at the start of some row; without it the
@@ -601,8 +623,10 @@ class Ctx:
         for r in range(self.n):
             bestk, bests = 1, -np.inf
             for k, fr in FRACS.items():
-                sc = sum((e - 0.3) if any(abs(q - f) < 1e-3 for f in fr) else -(max(e, 0.3) - 0.3)
-                         for q, e in self.bnd[r].items())
+                sc = sum(
+                    (e - 0.3) if any(abs(q - f) < 1e-3 for f in fr) else -(max(e, 0.3) - 0.3)
+                    for q, e in self.bnd[r].items()
+                )
                 if sc > bests:
                     bestk, bests = k, sc
             row = []
@@ -625,9 +649,14 @@ class Ctx:
             okp = [p for p in self.pulses if p is not None]
             trusted = [False] * self.n
             if len(okp) >= 2:
-                h0 = float(np.median([p["foot"] - p["top"] for p in okp])); x0_ = float(np.median([p["x_start"] for p in okp]))
-                trusted = [p is not None and abs((p["foot"] - p["top"]) - h0) <= 0.15 * h0 and abs(p["x_start"] - x0_) <= 3 * self.R
-                           for p in self.pulses]
+                h0 = float(np.median([p["foot"] - p["top"] for p in okp]))
+                x0_ = float(np.median([p["x_start"] for p in okp]))
+                trusted = [
+                    p is not None
+                    and abs((p["foot"] - p["top"]) - h0) <= 0.15 * h0
+                    and abs(p["x_start"] - x0_) <= 3 * self.R
+                    for p in self.pulses
+                ]
             # only an edge row CLOSER to its neighbour than the step of the others is dropped:
             # the grid frame sticks to the trace block; a real rhythm strip sits one step (or
             # more) below the last row
@@ -643,8 +672,9 @@ class Ctx:
                 # pulse and the dropped one does not. (On real pages the rhythm strip is
                 # sometimes closer than the step and still worsens the physics because it does
                 # not match the grid lead well: without the pulse as witness, it was dropped)
-                if any(self.pulses[r] is not None for r in drop) or \
-                        any(self.pulses[r] is None for r in range(self.n) if r not in drop):
+                if any(self.pulses[r] is not None for r in drop) or any(
+                    self.pulses[r] is None for r in range(self.n) if r not in drop
+                ):
                     continue
                 # fixed cost per dropped row, larger if it has a reliable calibration pulse.
                 # There is no safe measure of "looks like trace": the frame inherits the QRS of
@@ -704,6 +734,13 @@ class Ctx:
             if alts:
                 conf = min(conf, 0.55)
                 warn = f"no label read; {best[1]} chosen by physiology only (alternative: {alts[0][1]})"
-        return dict(name=best[1], spec=best[2], score=best[0], parts=best[3], confidence=conf,
-                    warning=warn, ranking=[(round(float(z[0]), 2), z[1]) for z in scored[:6]],
-                    dropped=[r for r, row in enumerate(best[2]) if not row])
+        return dict(
+            name=best[1],
+            spec=best[2],
+            score=best[0],
+            parts=best[3],
+            confidence=conf,
+            warning=warn,
+            ranking=[(round(float(z[0]), 2), z[1]) for z in scored[:6]],
+            dropped=[r for r, row in enumerate(best[2]) if not row],
+        )

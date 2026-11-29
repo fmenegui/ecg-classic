@@ -1,5 +1,6 @@
 """Write tests/golden/<case>.npz from the current code (see cases.py). Use only for a deliberate
 change of the reader's output, and say so in the commit."""
+
 import argparse
 import os
 import sys
@@ -8,9 +9,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import numpy as np  # noqa: E402
-
 import cases  # noqa: E402
+import numpy as np  # noqa: E402
 import tinymodels  # noqa: E402
 
 

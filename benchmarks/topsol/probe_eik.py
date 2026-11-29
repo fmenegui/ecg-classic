@@ -20,6 +20,7 @@ calibration pulse, red grid; no augmentation), with real PTB-XL records the winn
 The records are the PTB-XL 500 Hz files in --records (*.hea/*.dat, as probe_pages.py downloads
 them). Appends to OUT/test.csv and writes OUT/test/<key>.png, OUT/gt/<key>.npz like probe_pages.py.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -41,7 +42,8 @@ def _load_generator(gen_dir: Path, row_factor: float):
     for k in [k for k in sys.modules if k in ("ecg_plot", "extract_leads", "helper_functions")]:
         del sys.modules[k]
     sys.modules.setdefault("imgaug", types.ModuleType("imgaug"))
-    aug = types.ModuleType("imgaug.augmenters"); sys.modules["imgaug.augmenters"] = aug
+    aug = types.ModuleType("imgaug.augmenters")
+    sys.modules["imgaug.augmenters"] = aug
     sys.modules["imgaug"].augmenters = aug
     if str(gen_dir) not in sys.path:
         sys.path.insert(0, str(gen_dir))
@@ -49,27 +51,48 @@ def _load_generator(gen_dir: Path, row_factor: float):
     old = "row_height = (height * y_grid_size/y_grid)/(rows+2)"
     assert old in src, "ecg-image-kit changed: row height line not found"
     src = src.replace(old, old + f" * {row_factor}")
-    mod = types.ModuleType("ecg_plot"); mod.__file__ = str(gen_dir / "ecg_plot.py")
+    mod = types.ModuleType("ecg_plot")
+    mod.__file__ = str(gen_dir / "ecg_plot.py")
     exec(compile(src, mod.__file__, "exec"), mod.__dict__)
     sys.modules["ecg_plot"] = mod
     import extract_leads
     from helper_functions import read_config_file
+
     return extract_leads.get_paper_ecg, read_config_file(str(gen_dir / "config.yaml"))
 
 
 def render(gen_dir, rec_stem: Path, out_dir: Path, seed: int, names=True, colour=5, columns=-1, row_factor=1.0):
     from scipy.stats import bernoulli
+
     cwd = os.getcwd()
     os.chdir(gen_dir)
     try:
         get_paper_ecg, configs = _load_generator(gen_dir, row_factor)
         out_dir.mkdir(parents=True, exist_ok=True)
-        res = get_paper_ecg(input_file=str(rec_stem) + ".dat", header_file=str(rec_stem) + ".hea", configs=configs,
-                            mask_unplotted_samples=False, start_index=0, store_configs=2, store_text_bbox=False,
-                            output_directory=str(out_dir), resolution=200, papersize="", add_lead_names=names,
-                            add_dc_pulse=bernoulli(1), add_bw=bernoulli(0), show_grid=bernoulli(1),
-                            add_print=bernoulli(0), pad_inches=0, font_type=os.path.join("Fonts", "Times_New_Roman.ttf"),
-                            standard_colours=colour, full_mode="II", bbox=False, columns=columns, seed=seed)
+        res = get_paper_ecg(
+            input_file=str(rec_stem) + ".dat",
+            header_file=str(rec_stem) + ".hea",
+            configs=configs,
+            mask_unplotted_samples=False,
+            start_index=0,
+            store_configs=2,
+            store_text_bbox=False,
+            output_directory=str(out_dir),
+            resolution=200,
+            papersize="",
+            add_lead_names=names,
+            add_dc_pulse=bernoulli(1),
+            add_bw=bernoulli(0),
+            show_grid=bernoulli(1),
+            add_print=bernoulli(0),
+            pad_inches=0,
+            font_type=os.path.join("Fonts", "Times_New_Roman.ttf"),
+            standard_colours=colour,
+            full_mode="II",
+            bbox=False,
+            columns=columns,
+            seed=seed,
+        )
     finally:
         os.chdir(cwd)
     png = Path(res[0])
@@ -87,11 +110,13 @@ def main():
     a = ap.parse_args()
     import cv2
     import wfdb
+
     gen = (a.eik / "codes" / "ecg-image-generator").resolve()
-    (a.out / "test").mkdir(parents=True, exist_ok=True); (a.out / "gt").mkdir(parents=True, exist_ok=True)
+    (a.out / "test").mkdir(parents=True, exist_ok=True)
+    (a.out / "gt").mkdir(parents=True, exist_ok=True)
     stems = sorted({p.with_suffix("") for p in a.records.glob("*.hea")})
     k0 = sorted((a.out / "gt").glob("K0_*.npz"))
-    if k0:   # the same records as probe_pages.py's pages (its cache also holds records it rejected)
+    if k0:  # the same records as probe_pages.py's pages (its cache also holds records it rejected)
         ids = [int(np.load(f)["ecg_id"]) for f in k0]
         by_id = {int(s.name.split("_")[0]): s for s in stems}
         stems = [by_id[i] for i in ids if i in by_id]
@@ -101,15 +126,20 @@ def main():
     for v in a.variants.split(","):
         for p, stem in enumerate(stems):
             key = f"{v}_{p:03d}"
-            kw = dict(names=v != "E1", colour=3 if v == "E2" else 5, columns=2 if v == "E5" else -1,
-                      row_factor=0.7 if v == "E6" else 1.0)
+            kw = dict(
+                names=v != "E1",
+                colour=3 if v == "E2" else 5,
+                columns=2 if v == "E5" else -1,
+                row_factor=0.7 if v == "E6" else 1.0,
+            )
             png, meta = render(gen, stem.resolve(), tmp / key, seed=p, **kw)
             img = cv2.imread(str(png))
             H, W = img.shape[:2]
             if v == "E3":
                 r = cv2.resize(img, (int(W * 0.92), int(H * 0.92)), interpolation=cv2.INTER_AREA)
-                img = np.full_like(img, 255); y0, x0 = (H - r.shape[0]) // 2, (W - r.shape[1]) // 2
-                img[y0:y0 + r.shape[0], x0:x0 + r.shape[1]] = r
+                img = np.full_like(img, 255)
+                y0, x0 = (H - r.shape[0]) // 2, (W - r.shape[1]) // 2
+                img[y0 : y0 + r.shape[0], x0 : x0 + r.shape[1]] = r
             elif v == "E4":
                 M = cv2.getRotationMatrix2D((W / 2, H / 2), 3.0, 1.0)
                 img = cv2.warpAffine(img, M, (W, H), borderValue=(255, 255, 255))
@@ -121,17 +151,32 @@ def main():
             sig, f = wfdb.rdsamp(str(stem))
             names = [n.upper() for n in f["sig_name"]]
             S = np.stack([sig[:5000, names.index(n.upper())] for n in LEADS]).astype(np.float32)
-            segs = [dict(lead=L.get("lead_name", "II"), rhythm=(L["end_sample"] - L["start_sample"]) >= 4000,
-                         t0=L["start_sample"] / 500.0, t1=L["end_sample"] / 500.0) for L in meta["leads"]]
+            segs = [
+                dict(
+                    lead=L.get("lead_name", "II"),
+                    rhythm=(L["end_sample"] - L["start_sample"]) >= 4000,
+                    t0=L["start_sample"] / 500.0,
+                    t1=L["end_sample"] / 500.0,
+                )
+                for L in meta["leads"]
+            ]
             ecg_id = int(stem.name.split("_")[0])
-            np.savez_compressed(a.out / "gt" / f"{key}.npz", signals=np.nan_to_num(S), leads=np.array(LEADS),
-                                segments=json.dumps(segs), ecg_id=ecg_id, variant=v)
+            np.savez_compressed(
+                a.out / "gt" / f"{key}.npz",
+                signals=np.nan_to_num(S),
+                leads=np.array(LEADS),
+                segments=json.dumps(segs),
+                ecg_id=ecg_id,
+                variant=v,
+            )
             rows += [(key, L, 500, 5000 if L == "II" else 1250) for L in LEADS]
         print(v, "done", flush=True)
     tc = a.out / "test.csv"
     old = list(csv.reader(open(tc)))[1:] if tc.exists() else []
     with open(tc, "w", newline="") as f_:
-        w = csv.writer(f_); w.writerow(["id", "lead", "fs", "number_of_rows"]); w.writerows(old + rows)
+        w = csv.writer(f_)
+        w.writerow(["id", "lead", "fs", "number_of_rows"])
+        w.writerows(old + rows)
     print(len(rows) // 12, "ecg-image-kit pages added to", a.out)
 
 

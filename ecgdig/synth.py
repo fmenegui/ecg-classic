@@ -8,19 +8,18 @@ Synthetic ECG generator with exact ground truth, for validating the digitizer.
   pulses, labels, header, and degradations (rotation, perspective, shadow, noise, blur,
   JPEG).
 """
+
 from __future__ import annotations
 
-import numpy as np
 import cv2
+import numpy as np
 
 LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
 FS = 500
 DUR = 10.0
 
 # standard 3x4 layout (rows x columns) + rhythm strip
-LAYOUT_3x4 = [["I", "aVR", "V1", "V4"],
-              ["II", "aVL", "V2", "V5"],
-              ["III", "aVF", "V3", "V6"]]
+LAYOUT_3x4 = [["I", "aVR", "V1", "V4"], ["II", "aVL", "V2", "V5"], ["III", "aVF", "V3", "V6"]]
 
 
 def _lead_vectors():
@@ -63,10 +62,10 @@ def synth_signals(rng: np.random.Generator) -> np.ndarray:
     rvec *= rng.uniform(0.9, 2.0) / np.linalg.norm(rvec)
     waves = [
         (-rng.uniform(0.14, 0.2), rng.uniform(0.018, 0.03), rvec * rng.uniform(0.08, 0.15) + rv(0.03)),  # P
-        (-0.025, rng.uniform(0.007, 0.011), -rvec * rng.uniform(0.05, 0.15) + rv(0.1)),                    # Q
-        (0.0, rng.uniform(0.008, 0.013), rvec),                                                            # R
-        (0.028, rng.uniform(0.008, 0.013), rv(rng.uniform(0.3, 0.9)) - rvec * 0.2),                        # S
-        (rng.uniform(0.22, 0.3), rng.uniform(0.04, 0.065), rvec * rng.uniform(0.15, 0.3) + rv(0.08)),      # T
+        (-0.025, rng.uniform(0.007, 0.011), -rvec * rng.uniform(0.05, 0.15) + rv(0.1)),  # Q
+        (0.0, rng.uniform(0.008, 0.013), rvec),  # R
+        (0.028, rng.uniform(0.008, 0.013), rv(rng.uniform(0.3, 0.9)) - rvec * 0.2),  # S
+        (rng.uniform(0.22, 0.3), rng.uniform(0.04, 0.065), rvec * rng.uniform(0.15, 0.3) + rv(0.08)),  # T
     ]
     dip = np.zeros((n, 3))
     for b in beats:
@@ -84,25 +83,39 @@ def synth_signals(rng: np.random.Generator) -> np.ndarray:
 
 GRID_STYLES = [
     # (thin-line BGR colour, thick-line BGR colour, paper BGR colour)
-    ((190, 190, 250), (120, 120, 235), (245, 245, 255)),   # classic pink/red
+    ((190, 190, 250), (120, 120, 235), (245, 245, 255)),  # classic pink/red
     ((200, 205, 255), (90, 100, 230), (250, 250, 255)),
-    ((170, 200, 245), (80, 140, 230), (235, 248, 255)),    # orange
-    ((215, 215, 215), (160, 160, 160), (252, 252, 252)),   # grey (black-and-white print)
-    ((235, 215, 195), (200, 160, 120), (255, 252, 248)),   # blue
+    ((170, 200, 245), (80, 140, 230), (235, 248, 255)),  # orange
+    ((215, 215, 215), (160, 160, 160), (252, 252, 252)),  # grey (black-and-white print)
+    ((235, 215, 195), (200, 160, 120), (255, 252, 248)),  # blue
 ]
 
 
-HERSHEY = [cv2.FONT_HERSHEY_SIMPLEX, cv2.FONT_HERSHEY_DUPLEX, cv2.FONT_HERSHEY_COMPLEX,
-           cv2.FONT_HERSHEY_TRIPLEX, cv2.FONT_HERSHEY_PLAIN]
+HERSHEY = [
+    cv2.FONT_HERSHEY_SIMPLEX,
+    cv2.FONT_HERSHEY_DUPLEX,
+    cv2.FONT_HERSHEY_COMPLEX,
+    cv2.FONT_HERSHEY_TRIPLEX,
+    cv2.FONT_HERSHEY_PLAIN,
+]
 
 
-def render(sig: np.ndarray, rng: np.random.Generator, ppmm: float | None = None,
-           degrade: str = "medium", layout="3x4+1", ticks: bool | None = None,
-           speed: float = 25.0, gain_limb: float = 10.0, gain_prec: float = 10.0,
-           label_style: str | None = None):
+def render(
+    sig: np.ndarray,
+    rng: np.random.Generator,
+    ppmm: float | None = None,
+    degrade: str = "medium",
+    layout="3x4+1",
+    ticks: bool | None = None,
+    speed: float = 25.0,
+    gain_limb: float = 10.0,
+    gain_prec: float = 10.0,
+    label_style: str | None = None,
+):
     """Render the ECG on paper. layout: name in layouts.LIBRARY or list of rows.
     Returns (img_bgr, shown (12,N) bool, meta); meta carries the layout ground truth."""
-    from .layouts import LIBRARY, lead_signal, is_limb, to_standard
+    from .layouts import LIBRARY, is_limb, lead_signal, to_standard
+
     if ppmm is None:
         ppmm = float(rng.uniform(5.5, 12.0))
     spec = LIBRARY[layout] if isinstance(layout, str) else layout
@@ -141,14 +154,30 @@ def render(sig: np.ndarray, rng: np.random.Generator, ppmm: float | None = None,
     fs_txt = 0.09 * ppmm * (1.6 if font == cv2.FONT_HERSHEY_PLAIN else 1.0)
     thick = max(1, int(round(0.012 * ppmm * 10 * rng.uniform(0.8, 1.4))))
     gtxt = f"{gain_limb:g}mm/mV" if gain_limb == gain_prec else f"{gain_limb:g}/{gain_prec:g}mm/mV"
-    cv2.putText(img, "ID: 000%d   %gmm/s   %s   0.05-150 Hz" % (rng.integers(1000, 9999), speed, gtxt),
-                (int(10 * ppmm), int(10 * ppmm)), font, fs_txt, ink, 1, cv2.LINE_AA)
-    cv2.putText(img, "HR %d bpm  PR 160 ms  QRS 92 ms  QT/QTc 380/410 ms" % rng.integers(50, 110),
-                (int(10 * ppmm), int(18 * ppmm)), font, fs_txt * 0.9, ink, 1, cv2.LINE_AA)
+    cv2.putText(
+        img,
+        "ID: 000%d   %gmm/s   %s   0.05-150 Hz" % (rng.integers(1000, 9999), speed, gtxt),
+        (int(10 * ppmm), int(10 * ppmm)),
+        font,
+        fs_txt,
+        ink,
+        1,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        img,
+        "HR %d bpm  PR 160 ms  QRS 92 ms  QT/QTc 380/410 ms" % rng.integers(50, 110),
+        (int(10 * ppmm), int(18 * ppmm)),
+        font,
+        fs_txt * 0.9,
+        ink,
+        1,
+        cv2.LINE_AA,
+    )
 
     x_sig0 = 22.5
     n_all = sig.shape[1]
-    dur = min(DUR, 250.0 / speed)                 # displayed duration
+    dur = min(DUR, 250.0 / speed)  # displayed duration
     n = int(round(dur * FS))
     nr = len(spec)
     top, bottom = 55.0, 200.0
@@ -171,8 +200,16 @@ def render(sig: np.ndarray, rng: np.random.Generator, ppmm: float | None = None,
         if g1 == g2:
             pts = [(xa, y0), (xa + 2, y0), (xa + 2, y0 - g1), (xa + 7, y0 - g1), (xa + 7, y0), (xa + 9, y0)]
         else:  # step pulse: limb gain, then precordial gain
-            pts = [(xa, y0), (xa + 2, y0), (xa + 2, y0 - g1), (xa + 4.5, y0 - g1), (xa + 4.5, y0 - g2),
-                   (xa + 7, y0 - g2), (xa + 7, y0), (xa + 9, y0)]
+            pts = [
+                (xa, y0),
+                (xa + 2, y0),
+                (xa + 2, y0 - g1),
+                (xa + 4.5, y0 - g1),
+                (xa + 4.5, y0 - g2),
+                (xa + 7, y0 - g2),
+                (xa + 7, y0),
+                (xa + 9, y0),
+            ]
         pts = np.array([P(*p) for p in pts], np.int32)
         cv2.polylines(img, [pts], False, ink, lw, cv2.LINE_AA, SH)
 
@@ -180,7 +217,8 @@ def render(sig: np.ndarray, rng: np.random.Generator, ppmm: float | None = None,
     for r, row in enumerate(spec):
         y0 = row_base[r]
         gl = [gain_limb if is_limb(nm) else gain_prec for nm in row]
-        has_l = any(is_limb(nm) for nm in row); has_p = any(not is_limb(nm) for nm in row)
+        has_l = any(is_limb(nm) for nm in row)
+        has_p = any(not is_limb(nm) for nm in row)
         g1 = gain_limb if has_l else gain_prec
         g2 = gain_prec if has_p else gain_limb
         cal_pulse(y0, g1, g2)
@@ -202,9 +240,19 @@ def render(sig: np.ndarray, rng: np.random.Generator, ppmm: float | None = None,
             if c > 0 and ticks:
                 cv2.line(img, P(xl, y0 - 3), P(xl, y0 + 3), ink, lw, cv2.LINE_AA, SH)
 
-    meta = dict(ppmm=ppmm, angle=0.0, layout=layout if isinstance(layout, str) else "custom",
-                rows=[list(r) for r in spec], speed=speed, gain_limb=gain_limb, gain_prec=gain_prec,
-                n_shown=n, segments=segments, x_sig0_mm=x_sig0, row_base_mm=row_base)
+    meta = dict(
+        ppmm=ppmm,
+        angle=0.0,
+        layout=layout if isinstance(layout, str) else "custom",
+        rows=[list(r) for r in spec],
+        speed=speed,
+        gain_limb=gain_limb,
+        gain_prec=gain_prec,
+        n_shown=n,
+        segments=segments,
+        x_sig0_mm=x_sig0,
+        row_base_mm=row_base,
+    )
     img = degrade_image(img, rng, degrade, meta)
     return img, shown, meta
 
@@ -217,7 +265,8 @@ def _nonrigid(img, rng, bg):
     represents that break; it is the case that motivates local rectification."""
     H, W = img.shape[:2]
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    dx = np.zeros((H, W), np.float32); dy = np.zeros((H, W), np.float32)
+    dx = np.zeros((H, W), np.float32)
+    dy = np.zeros((H, W), np.float32)
     shade = np.ones((H, W), np.float32)
     # curl (arched sheet): compression near the edges + vertical bulge
     a = rng.uniform(0.004, 0.012) * W
@@ -228,12 +277,12 @@ def _nonrigid(img, rng, bg):
         nx, ny = np.cos(th), np.sin(th)
         c = rng.uniform(0.3, 0.7, 2) * [W, H]
         dist = (xx - c[0]) * nx + (yy - c[1]) * ny
-        k = rng.uniform(0.008, 0.025) * rng.choice([-1, 1])     # slope change at the fold
-        t = rng.uniform(-0.01, 0.01)                             # shear along the crease
+        k = rng.uniform(0.008, 0.025) * rng.choice([-1, 1])  # slope change at the fold
+        t = rng.uniform(-0.01, 0.01)  # shear along the crease
         r = np.maximum(dist, 0)
         dx += k * r * nx - t * r * ny
         dy += k * r * ny + t * r * nx
-        shade *= 1 - rng.uniform(0.08, 0.25) * np.exp(-(dist / (rng.uniform(0.004, 0.015) * W)) ** 2)
+        shade *= 1 - rng.uniform(0.08, 0.25) * np.exp(-((dist / (rng.uniform(0.004, 0.015) * W)) ** 2))
     out = cv2.remap(img, xx + dx, yy + dy, cv2.INTER_LINEAR, borderValue=bg)
     return np.clip(out.astype(np.float32) * shade[..., None], 0, 255).astype(np.uint8)
 
@@ -266,7 +315,7 @@ def degrade_image(img, rng, level, meta):
     # uneven illumination (shadow)
     yy, xx = np.mgrid[0:Hc, 0:Wc].astype(np.float32)
     gx, gy = rng.uniform(-1, 1, 2)
-    shade = 1.0 - 0.25 * lv * (0.5 + 0.5 * ((gx * xx / Wc + gy * yy / Hc)))
+    shade = 1.0 - 0.25 * lv * (0.5 + 0.5 * (gx * xx / Wc + gy * yy / Hc))
     img *= shade[..., None]
     # colour tone (white balance)
     img *= rng.uniform(1 - 0.06 * lv, 1 + 0.06 * lv, 3)[None, None, :]
@@ -280,11 +329,13 @@ def degrade_image(img, rng, level, meta):
     return cv2.imdecode(enc, cv2.IMREAD_COLOR)
 
 
-def make_dataset(out_dir, n=20, seed=0, degrade="medium", layout="3x4+1", speed=25.0,
-                 gain_limb=10.0, gain_prec=10.0):
+def make_dataset(out_dir, n=20, seed=0, degrade="medium", layout="3x4+1", speed=25.0, gain_limb=10.0, gain_prec=10.0):
     """layout="mix" draws layout, speed and split gain at random (hard layout set)."""
-    import os, json
+    import json
+    import os
+
     from .layouts import LIBRARY
+
     os.makedirs(out_dir, exist_ok=True)
     rng = np.random.default_rng(seed)
     names = list(LIBRARY)
@@ -296,22 +347,26 @@ def make_dataset(out_dir, n=20, seed=0, degrade="medium", layout="3x4+1", speed=
             sp = 50.0 if rng.random() < 0.2 else 25.0
             gl, gp = [(10, 10), (10, 10), (10, 5), (5, 5), (20, 10)][rng.integers(5)]
             nrows = len(LIBRARY[lay])
-            if nrows > 7 and gl > 5:      # 12x1: rows ~12 mm apart -> low gain (like devices do)
+            if nrows > 7 and gl > 5:  # 12x1: rows ~12 mm apart -> low gain (like devices do)
                 gl, gp = (5, 5)
-            elif nrows > 4 and gl > 10:   # 6x2 at 20 mm/mV does not fit
+            elif nrows > 4 and gl > 10:  # 6x2 at 20 mm/mV does not fit
                 gl, gp = (10, 5)
-        img, shown, meta = render(sig, rng, degrade=degrade, layout=lay, speed=sp,
-                                  gain_limb=float(gl), gain_prec=float(gp))
+        img, shown, meta = render(
+            sig, rng, degrade=degrade, layout=lay, speed=sp, gain_limb=float(gl), gain_prec=float(gp)
+        )
         cv2.imwrite(f"{out_dir}/ecg_{i:03d}.png", img)
-        np.savez_compressed(f"{out_dir}/ecg_{i:03d}.npz", sig=sig, shown=shown,
-                            ppmm=meta["ppmm"], angle=meta["angle"])
+        np.savez_compressed(f"{out_dir}/ecg_{i:03d}.npz", sig=sig, shown=shown, ppmm=meta["ppmm"], angle=meta["angle"])
         with open(f"{out_dir}/ecg_{i:03d}.json", "w") as fh:
             json.dump({k: v for k, v in meta.items() if k not in ("row_base_mm",)}, fh)
 
 
 if __name__ == "__main__":
     import sys
-    make_dataset(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 20,
-                 degrade=sys.argv[3] if len(sys.argv) > 3 else "medium",
-                 layout=sys.argv[4] if len(sys.argv) > 4 else "3x4+1",
-                 seed=int(sys.argv[5]) if len(sys.argv) > 5 else 0)
+
+    make_dataset(
+        sys.argv[1],
+        int(sys.argv[2]) if len(sys.argv) > 2 else 20,
+        degrade=sys.argv[3] if len(sys.argv) > 3 else "medium",
+        layout=sys.argv[4] if len(sys.argv) > 4 else "3x4+1",
+        seed=int(sys.argv[5]) if len(sys.argv) > 5 else 0,
+    )

@@ -9,6 +9,7 @@ trace. No PM-ECG-ID or Kaggle image is used.
 
   ECG_BANK=bank.npy python hybrid/train_restore.py --minutes 220 --out OUT
 """
+
 from __future__ import annotations
 
 import argparse
@@ -21,7 +22,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -30,6 +30,7 @@ import pagegen as PG  # noqa: E402
 
 def build(weights="imagenet", encoder="resnet34"):
     import segmentation_models_pytorch as smp
+
     return smp.Unet(encoder, encoder_weights=None if weights in ("", "none") else weights, in_channels=3, classes=3)
 
 
@@ -39,7 +40,8 @@ def grads(x):
 
 def loss_fn(pred, clean):
     l1 = (pred - clean).abs().mean()
-    py, px = grads(pred); cy, cx = grads(clean)
+    py, px = grads(pred)
+    cy, cx = grads(clean)
     return l1 + 0.5 * ((py - cy).abs().mean() + (px - cx).abs().mean())
 
 
@@ -53,15 +55,17 @@ class Pairs:
 
     def batch(self):
         if self.buf is None or self.rng.random() < 1.0 / self.reuse:
-            img, _, _ = self.ps._render()           # (n, 3, H, W) clean pages in [0, 1]
+            img, _, _ = self.ps._render()  # (n, 3, H, W) clean pages in [0, 1]
             self.buf = img.detach()
         img = self.buf
         n, _, H, W = img.shape
         c = self.crop
-        X, Y = [], []
+        X = []
         for _ in range(self.crops):
-            i = int(self.rng.integers(0, n)); y0 = int(self.rng.integers(0, H - c)); x0 = int(self.rng.integers(0, W - c))
-            X.append(img[i:i + 1, :, y0:y0 + c, x0:x0 + c])
+            i = int(self.rng.integers(0, n))
+            y0 = int(self.rng.integers(0, H - c))
+            x0 = int(self.rng.integers(0, W - c))
+            X.append(img[i : i + 1, :, y0 : y0 + c, x0 : x0 + c])
         clean = torch.cat(X)
         deg = PG.degrade(clean, self.g, self.heavy)
         keep = torch.rand(len(clean), generator=self.g) < self.ident
@@ -90,58 +94,100 @@ def main():
     torch.backends.cudnn.benchmark = True
     net = build()
     if a.init and a.init.exists():
-        print("init from", a.init, net.load_state_dict(torch.load(a.init, map_location="cpu"), strict=False), flush=True)
+        print(
+            "init from", a.init, net.load_state_dict(torch.load(a.init, map_location="cpu"), strict=False), flush=True
+        )
     net = net.to(dev)
     gen = Pairs(dev, crops=a.crops, crop=a.crop, seed=int(time.time()) % 100000, heavy=a.heavy, reuse=a.reuse)
     gv = Pairs(dev, crops=8, crop=a.crop, seed=999, heavy=a.heavy, reuse=1)
     val = [gv.batch() for _ in range(6)]
-    vx = torch.cat([v[0] for v in val]).cpu(); vy = torch.cat([v[1] for v in val]).cpu()
+    vx = torch.cat([v[0] for v in val]).cpu()
+    vy = torch.cat([v[1] for v in val]).cpu()
     del gv, val
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-4)
     scaler = torch.amp.GradScaler(enabled=dev == "cuda")
-    t0 = time.time(); budget = a.minutes * 60; step = 0; best = 1e9; hist = []
+    t0 = time.time()
+    budget = a.minutes * 60
+    step = 0
+    best = 1e9
+    hist = []
 
     def evaluate():
-        net.eval(); e_in = e_out = 0.0
+        net.eval()
+        e_in = e_out = 0.0
         with torch.no_grad():
             for i in range(0, len(vx), 8):
-                x = vx[i:i + 8].to(dev); y = vy[i:i + 8].to(dev)
+                x = vx[i : i + 8].to(dev)
+                y = vy[i : i + 8].to(dev)
                 p = (x + net(x)).clamp(0, 1)
-                e_in += (x - y).abs().mean().item(); e_out += (p - y).abs().mean().item()
-        net.train(); k = math.ceil(len(vx) / 8)
+                e_in += (x - y).abs().mean().item()
+                e_out += (p - y).abs().mean().item()
+        net.train()
+        k = math.ceil(len(vx) / 8)
         return dict(l1_in=round(e_in / k, 5), l1_out=round(e_out / k, 5))
 
     def export(tag=""):
-        net.eval(); m = net.float().cpu()
-        torch.onnx.export(m, torch.zeros(1, 3, 256, 256), str(a.out / f"restore{tag}.onnx"), input_names=["x"],
-                          output_names=["y"], dynamic_axes={"x": {0: "n", 2: "h", 3: "w"}, "y": {0: "n", 2: "h", 3: "w"}},
-                          opset_version=17, dynamo=False)
-        net.to(dev); net.train()
+        net.eval()
+        m = net.float().cpu()
+        torch.onnx.export(
+            m,
+            torch.zeros(1, 3, 256, 256),
+            str(a.out / f"restore{tag}.onnx"),
+            input_names=["x"],
+            output_names=["y"],
+            dynamic_axes={"x": {0: "n", 2: "h", 3: "w"}, "y": {0: "n", 2: "h", 3: "w"}},
+            opset_version=17,
+            dynamo=False,
+        )
+        net.to(dev)
+        net.train()
 
-    tl = time.time(); acc = 0.0; nacc = 0
+    tl = time.time()
+    acc = 0.0
+    nacc = 0
     while time.time() - t0 < budget:
         frac = (time.time() - t0) / budget
-        lr = a.lr * min(1.0, frac / 0.02) if frac < 0.02 else a.lr * 0.5 * (1 + math.cos(math.pi * (frac - 0.02) / 0.98)) + 1e-6
+        lr = (
+            a.lr * min(1.0, frac / 0.02)
+            if frac < 0.02
+            else a.lr * 0.5 * (1 + math.cos(math.pi * (frac - 0.02) / 0.98)) + 1e-6
+        )
         for g_ in opt.param_groups:
             g_["lr"] = lr
         x, y = gen.batch()
         with torch.autocast(dev, enabled=dev == "cuda"):
             r = net(x)
-        pred = (x + r.float()).clamp(0, 1)          # residual: the network learns the correction
+        pred = (x + r.float()).clamp(0, 1)  # residual: the network learns the correction
         loss = loss_fn(pred, y)
         opt.zero_grad(set_to_none=True)
-        scaler.scale(loss).backward(); scaler.step(opt); scaler.update()
-        acc += loss.item(); nacc += 1; step += 1
+        scaler.scale(loss).backward()
+        scaler.step(opt)
+        scaler.update()
+        acc += loss.item()
+        nacc += 1
+        step += 1
         if step % 100 == 0:
-            el = time.time() - tl; tl = time.time()
-            print(f"step {step} lr {lr:.2e} loss {acc / nacc:.4f} {100 / el:.2f} it/s elapsed {(time.time() - t0) / 60:.1f} min", flush=True)
-            acc = 0.0; nacc = 0
+            el = time.time() - tl
+            tl = time.time()
+            print(
+                f"step {step} lr {lr:.2e} loss {acc / nacc:.4f} {100 / el:.2f} it/s elapsed {(time.time() - t0) / 60:.1f} min",
+                flush=True,
+            )
+            acc = 0.0
+            nacc = 0
         if step % 1000 == 0:
-            ev = evaluate(); ev["step"] = step; hist.append(ev); print("val", json.dumps(ev), flush=True)
+            ev = evaluate()
+            ev["step"] = step
+            hist.append(ev)
+            print("val", json.dumps(ev), flush=True)
             if ev["l1_out"] < best:
-                best = ev["l1_out"]; torch.save(net.state_dict(), a.out / "restore_best.pt")
+                best = ev["l1_out"]
+                torch.save(net.state_dict(), a.out / "restore_best.pt")
             (a.out / "val.json").write_text(json.dumps(hist))
-    ev = evaluate(); ev["step"] = step; hist.append(ev); print("final val", json.dumps(ev), flush=True)
+    ev = evaluate()
+    ev["step"] = step
+    hist.append(ev)
+    print("final val", json.dumps(ev), flush=True)
     (a.out / "val.json").write_text(json.dumps(hist))
     # a small artifact (the smoke's four files kept its pod waiting ~1 h for the copy): the best
     # checkpoint and its ONNX only; the final weights only if no best was kept
@@ -150,8 +196,9 @@ def main():
     else:
         torch.save(net.state_dict(), a.out / "restore_best.pt")
     export("_best")
-    (a.out / "meta.json").write_text(json.dumps(dict(kind="restore", residual=True, render_px_per_mm=7.0,
-                                                    page_long_side=1980, crop=a.crop)))
+    (a.out / "meta.json").write_text(
+        json.dumps(dict(kind="restore", residual=True, render_px_per_mm=7.0, page_long_side=1980, crop=a.crop))
+    )
     print("done", step, "steps", flush=True)
 
 

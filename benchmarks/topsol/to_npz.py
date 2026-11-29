@@ -8,6 +8,7 @@ three rows one after the other (I aVR V1 V4 / II aVL V2 V5 / III aVF V3 V6), row
 rhythm strip. They are put on a 10 s, 500 Hz timeline (lead in its column's quarter; II whole).
 An image the solution failed on gets no file: the evaluator records a failure.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -54,7 +55,7 @@ def main():
             for c, (name, y) in enumerate(zip(names, parts)):
                 if len(y) < 2:
                     continue
-                out[LEADS.index(name), c * 1250:(c + 1) * 1250] = _resample(y, 1250)
+                out[LEADS.index(name), c * 1250 : (c + 1) * 1250] = _resample(y, 1250)
         out[LEADS.index("II")] = _resample(S[3][: nr["II"]], 5000)
         np.savez(a.out / f"{key}.npz", leads=np.array(LEADS), signals=out, layout=np.array(a.layout))
         done += 1

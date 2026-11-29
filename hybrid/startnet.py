@@ -15,6 +15,7 @@ colours varied) and ecgdig.synth (cv2), both scaled exactly to 10 px/mm with a s
     python hybrid/startnet.py build --eik ecg-image-kit --out crops.npz --pages 2000
     python hybrid/startnet.py train --data crops.npz --out start.onnx
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,7 +30,8 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 
 from ecgdig.startmodel import CH, CW, XUP, crop  # noqa: E402
 
@@ -37,10 +39,11 @@ R = 10.0
 
 
 def _eik_page(gen_dir, rng, seed, tmp):
-    import cv2
-    import matplotlib
     import eikstrips_build as EB
+    import matplotlib
+
     from ecgdig.synth import synth_signals
+
     matplotlib.rcParams["lines.solid_capstyle"] = str(rng.choice(["butt", "projecting", "round"]))
     o = EB.page_options(rng)
     o["pulse"] = bool(rng.random() < 0.6)
@@ -60,6 +63,7 @@ def _eik_page(gen_dir, rng, seed, tmp):
 
 def _synth_page(rng):
     from ecgdig.synth import render, synth_signals
+
     lay = str(rng.choice(["3x4+1", "3x4", "6x2", "6x2+1", "12x1"]))
     ppmm = float(rng.uniform(6, 14))
     img, shown, meta = render(synth_signals(rng), rng, ppmm=ppmm, degrade="none", layout=lay)
@@ -71,6 +75,7 @@ def _synth_page(rng):
 def _work(args):
     gen_dir, seed, n_per, tmp = args
     import cv2
+
     rng = np.random.default_rng(seed)
     try:
         page, k, starts, src = _eik_page(gen_dir, rng, seed, tmp) if rng.random() < 0.6 else _synth_page(rng)
@@ -78,9 +83,10 @@ def _work(args):
         Hr, Wr = int(round(H * k)), int(round(W * k))
         rect = cv2.resize(page, (Wr, Hr), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
         ang, sc = rng.uniform(-0.3, 0.3), rng.uniform(0.99, 1.01)
-        M = cv2.getRotationMatrix2D((Wr / 2, Hr / 2), ang, sc); M[:, 2] += rng.uniform(-3, 3, 2)
+        M = cv2.getRotationMatrix2D((Wr / 2, Hr / 2), ang, sc)
+        M[:, 2] += rng.uniform(-3, 3, 2)
         rect = cv2.warpAffine(rect, M, (Wr, Hr), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
-        if rng.random() < 0.4:      # mild capture: blur, noise, JPEG
+        if rng.random() < 0.4:  # mild capture: blur, noise, JPEG
             rect = cv2.GaussianBlur(rect, (0, 0), rng.uniform(0.3, 1.2))
             rect = np.clip(rect + rng.normal(0, rng.uniform(0, 6), rect.shape), 0, 255).astype(np.uint8)
             rect = cv2.imdecode(cv2.imencode(".jpg", rect, [cv2.IMWRITE_JPEG_QUALITY, int(rng.uniform(40, 95))])[1], 1)
@@ -90,7 +96,8 @@ def _work(args):
             for _ in range(n_per):
                 u = rng.uniform(-3, 3) if rng.random() < 0.8 else rng.uniform(-8, 8)
                 v = rng.uniform(-12, 12)
-                X.append(crop(rect, xr + u, yr + v)); Y.append(-u)
+                X.append(crop(rect, xr + u, yr + v))
+                Y.append(-u)
         return X, Y, src
     except Exception as e:  # noqa: BLE001
         return [], [], f"error {type(e).__name__}: {e}"[:200]
@@ -101,8 +108,12 @@ def build(a):
     tmp = tempfile.mkdtemp(prefix="startnet")
     X, Y, src = [], [], {}
     with ProcessPoolExecutor(a.workers) as ex:
-        for x, y, s in ex.map(_work, [(gen_dir, a.seed * 1_000_003 + p, a.per_row, tmp) for p in range(a.pages)], chunksize=2):
-            X += x; Y += y; src[s] = src.get(s, 0) + 1
+        for x, y, s in ex.map(
+            _work, [(gen_dir, a.seed * 1_000_003 + p, a.per_row, tmp) for p in range(a.pages)], chunksize=2
+        ):
+            X += x
+            Y += y
+            src[s] = src.get(s, 0) + 1
     shutil.rmtree(tmp, ignore_errors=True)
     np.savez_compressed(a.out, x=np.stack(X), y=np.asarray(Y, np.float32))
     print(len(X), "crops from", a.pages, "pages:", src, "->", a.out, flush=True)
@@ -112,22 +123,44 @@ class Net:
     @staticmethod
     def make():
         import torch.nn as nn
+
         def blk(i, o, s):
-            return nn.Sequential(nn.Conv2d(i, o, 3, s, 1, bias=False), nn.BatchNorm2d(o), nn.ReLU(inplace=True),
-                                 nn.Conv2d(o, o, 3, 1, 1, bias=False), nn.BatchNorm2d(o), nn.ReLU(inplace=True))
+            return nn.Sequential(
+                nn.Conv2d(i, o, 3, s, 1, bias=False),
+                nn.BatchNorm2d(o),
+                nn.ReLU(inplace=True),
+                nn.Conv2d(o, o, 3, 1, 1, bias=False),
+                nn.BatchNorm2d(o),
+                nn.ReLU(inplace=True),
+            )
+
         # keep the horizontal resolution longer than the vertical one: the target is an x position
-        return nn.Sequential(blk(3, 32, 1), nn.MaxPool2d((2, 1)), blk(32, 48, 1), nn.MaxPool2d((2, 2)),
-                             blk(48, 64, 1), nn.MaxPool2d((2, 2)), blk(64, 96, 1), nn.MaxPool2d((2, 2)),
-                             blk(96, 128, 1), nn.AdaptiveAvgPool2d((1, 4)), nn.Flatten(), nn.Linear(512, 64),
-                             nn.ReLU(inplace=True), nn.Linear(64, 1))
+        return nn.Sequential(
+            blk(3, 32, 1),
+            nn.MaxPool2d((2, 1)),
+            blk(32, 48, 1),
+            nn.MaxPool2d((2, 2)),
+            blk(48, 64, 1),
+            nn.MaxPool2d((2, 2)),
+            blk(64, 96, 1),
+            nn.MaxPool2d((2, 2)),
+            blk(96, 128, 1),
+            nn.AdaptiveAvgPool2d((1, 4)),
+            nn.Flatten(),
+            nn.Linear(512, 64),
+            nn.ReLU(inplace=True),
+            nn.Linear(64, 1),
+        )
 
 
 def train(a):
     import torch
+
     z = np.load(a.data)
-    X = torch.from_numpy(np.ascontiguousarray(z["x"][..., ::-1])).permute(0, 3, 1, 2)   # RGB uint8, as inference
+    X = torch.from_numpy(np.ascontiguousarray(z["x"][..., ::-1])).permute(0, 3, 1, 2)  # RGB uint8, as inference
     Y = torch.from_numpy(z["y"]).float()[:, None]
-    n = len(X); idx = torch.randperm(n, generator=torch.Generator().manual_seed(0))
+    n = len(X)
+    idx = torch.randperm(n, generator=torch.Generator().manual_seed(0))
     nv = max(256, n // 20)
     va, tr = idx[:nv], idx[nv:]
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -141,26 +174,44 @@ def train(a):
         net.train()
         perm = tr[torch.randperm(len(tr))]
         for i in range(0, len(perm) - a.batch + 1, a.batch):
-            b = perm[i:i + a.batch]
+            b = perm[i : i + a.batch]
             x, y = X[b].to(dev).float() / 255.0, Y[b].to(dev)
-            if torch.rand(1).item() < 0.5:   # photometric jitter
-                x = (x * torch.empty(len(x), 1, 1, 1, device=dev).uniform_(0.8, 1.15)
-                     + torch.empty(len(x), 3, 1, 1, device=dev).uniform_(-0.08, 0.08)).clamp(0, 1)
+            if torch.rand(1).item() < 0.5:  # photometric jitter
+                x = (
+                    x * torch.empty(len(x), 1, 1, 1, device=dev).uniform_(0.8, 1.15)
+                    + torch.empty(len(x), 3, 1, 1, device=dev).uniform_(-0.08, 0.08)
+                ).clamp(0, 1)
             loss = (net(x) - y).abs().mean()
-            opt.zero_grad(); loss.backward(); opt.step(); sch.step(); st += 1
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            sch.step()
+            st += 1
         net.eval()
         with torch.no_grad():
-            pv = torch.cat([net(X[va[i:i + 512]].to(dev).float() / 255.0).cpu() for i in range(0, len(va), 512)])
+            pv = torch.cat([net(X[va[i : i + 512]].to(dev).float() / 255.0).cpu() for i in range(0, len(va), 512)])
         e = (pv - Y[va]).abs()[:, 0]
         near = Y[va][:, 0].abs() <= 3
-        print(f"epoch {ep + 1}: train L1 {float(loss):.3f} px | validation |error| median {float(e.median()):.3f} px, "
-              f"p90 {float(e.quantile(0.9)):.3f}, within 3 px of the start: median {float(e[near].median()):.3f}, "
-              f"mean signed {float((pv - Y[va])[near.nonzero()[:, 0]].mean()):+.3f}", flush=True)
+        print(
+            f"epoch {ep + 1}: train L1 {float(loss):.3f} px | validation |error| median {float(e.median()):.3f} px, "
+            f"p90 {float(e.quantile(0.9)):.3f}, within 3 px of the start: median {float(e[near].median()):.3f}, "
+            f"mean signed {float((pv - Y[va])[near.nonzero()[:, 0]].mean()):+.3f}",
+            flush=True,
+        )
     net.cpu().eval()
-    torch.onnx.export(net, torch.zeros(1, 3, CH, CW * XUP), str(a.out), input_names=["x"], output_names=["dx"],
-                      dynamic_axes={"x": {0: "n"}, "dx": {0: "n"}}, opset_version=17, dynamo=False)
-    Path(str(a.out) + ".json").write_text(json.dumps(dict(ch=CH, cw=CW, xup=XUP, R=R, n=n,
-                                                          val_median=float(e.median()))))
+    torch.onnx.export(
+        net,
+        torch.zeros(1, 3, CH, CW * XUP),
+        str(a.out),
+        input_names=["x"],
+        output_names=["dx"],
+        dynamic_axes={"x": {0: "n"}, "dx": {0: "n"}},
+        opset_version=17,
+        dynamo=False,
+    )
+    Path(str(a.out) + ".json").write_text(
+        json.dumps(dict(ch=CH, cw=CW, xup=XUP, R=R, n=n, val_median=float(e.median())))
+    )
     print("->", a.out)
 
 

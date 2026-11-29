@@ -8,6 +8,7 @@ becomes a test id; test.csv asks, for every lead, as many rows as the ground tru
     python benchmarks/physionet/notebook_sim.py DATA_DIR OUT_DIR
 DATA_DIR holds train.csv and <id>/<id>.csv + <id>/<id>-<type>.png (kaggle_zip.py shard output).
 """
+
 from __future__ import annotations
 
 import json
@@ -20,21 +21,25 @@ import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 import metrics as MT  # noqa: E402
-from eval_snr import _load_gt, LEADS  # noqa: E402
+from eval_snr import LEADS, _load_gt  # noqa: E402
 
 
 def main():
     data, out = Path(sys.argv[1]), Path(sys.argv[2])
-    comp = out / "comp"; (comp / "test").mkdir(parents=True, exist_ok=True)
+    comp = out / "comp"
+    (comp / "test").mkdir(parents=True, exist_ok=True)
     rows, meta = [], []
     k = 0
     for gt_p in sorted(data.glob("*/*.csv")):
         rid = gt_p.stem
-        G = _load_gt(gt_p); fs = G.shape[1] / 10
+        G = _load_gt(gt_p)
+        fs = G.shape[1] / 10
         for img in sorted(gt_p.parent.glob(f"{rid}-*.png")):
-            iid = str(10_000_000 + k); k += 1
+            iid = str(10_000_000 + k)
+            k += 1
             dst = comp / "test" / f"{iid}.png"
             if not dst.exists():
                 os.symlink(img.resolve(), dst)
@@ -49,7 +54,8 @@ def main():
     sub["iid"], sub["row"], sub["lead"] = parts[0], parts[1].astype(int), parts[2]
     res = []
     for m in meta:
-        G = _load_gt(m["gt"]); fs = G.shape[1] / 10
+        G = _load_gt(m["gt"])
+        fs = G.shape[1] / 10
         s = sub[sub.iid == m["iid"]]
         sig = noi = 0.0
         for i, l in enumerate(LEADS):
@@ -58,9 +64,13 @@ def main():
                 continue
             p = s[s.lead == l].sort_values("row")["value"].to_numpy(float)
             al = MT.align_signals(g, p, int(fs * MT.MAX_TIME_SHIFT))
-            a, b = MT.compute_power(g, al); sig += a; noi += b
+            a, b = MT.compute_power(g, al)
+            sig += a
+            noi += b
         lin = MT.compute_snr(sig, noi)
-        res.append(dict(id=m["rid"], type=m["type"], kaggle_lin=float(lin), kaggle_db=float(10 * np.log10(max(lin, 1e-12)))))
+        res.append(
+            dict(id=m["rid"], type=m["type"], kaggle_lin=float(lin), kaggle_db=float(10 * np.log10(max(lin, 1e-12))))
+        )
     (out / "notebook_results.json").write_text(json.dumps(res))
     print(f"{len(res)} images, notebook-path Kaggle score {MT.kaggle_score([r['kaggle_lin'] for r in res]):.2f} dB")
 

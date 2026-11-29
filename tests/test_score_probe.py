@@ -1,4 +1,5 @@
 """score_probe: a perfect reading scores high, a missing one 0 dB, a shifted one is realigned."""
+
 import json
 import sys
 from pathlib import Path

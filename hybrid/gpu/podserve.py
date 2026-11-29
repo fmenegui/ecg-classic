@@ -7,6 +7,7 @@ PUT  /in/<name>       stores the request body as $IN_DIR/<name> (or one chunk <n
                       not a secret of the account): the workflow sends the models this way, since
                       the pod gets no GitHub token.
 """
+
 from __future__ import annotations
 
 import http.server
@@ -23,7 +24,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k):
         super().__init__(*a, directory=str(OUT), **k)
 
-    def log_message(self, *a):   # quiet
+    def log_message(self, *a):  # quiet
         pass
 
     def do_PUT(self):

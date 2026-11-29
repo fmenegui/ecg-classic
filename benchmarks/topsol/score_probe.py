@@ -9,6 +9,7 @@ reading over the same time window, shifted by up to +-0.5 s and offset verticall
 benchmarks/pmcardio/eval_pm.py; a lead with no reading counts 0 dB (PMcardio style). The official
 Kaggle-style score per variant is 10 log10 of the mean linear SNR of the pages.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -41,11 +42,13 @@ def score_page(gt_npz, pred):
             m = E._metrics(gt, p) if p is not None else None
         if m is None:
             out.append(dict(s, snr=0.0, pcc=0.0, read=False))
-            sp += float(gt @ gt); np_ += float(gt @ gt)
+            sp += float(gt @ gt)
+            np_ += float(gt @ gt)
         else:
             out.append(dict(s, snr=m["snr"], pcc=m["pcc"], read=True))
             e2 = float(gt @ gt) / 10 ** (m["snr"] / 10)
-            sp += float(gt @ gt); np_ += e2
+            sp += float(gt @ gt)
+            np_ += e2
     return out, sp / max(np_, 1e-12)
 
 
@@ -74,10 +77,11 @@ def main():
                 for i, n in enumerate(names):
                     if n in LEADS:
                         v = np.asarray(d["signals"][i], float)
-                        S[LEADS.index(n), :min(5000, len(v))] = v[:5000]
+                        S[LEADS.index(n), : min(5000, len(v))] = v[:5000]
                 preds[k] = S
     elif a.ecgdig:
         from concurrent.futures import ProcessPoolExecutor
+
         cfg = {}
         for kv in a.config:
             k_, v_ = kv.split("=", 1)
@@ -101,27 +105,34 @@ def main():
     summ = {}
     for v, rs in sorted(by.items()):
         seg = [s for r in rs for s in r["segments"]]
-        summ[v] = dict(pages=len(rs), read=sum(r["read"] for r in rs),
-                       snr=float(np.mean([s["snr"] for s in seg])), pcc=float(np.mean([s["pcc"] for s in seg])),
-                       failed=float(np.mean([not s["read"] for s in seg])),
-                       kaggle=float(10 * np.log10(max(np.mean([r["lin"] for r in rs]), 1e-12))))
+        summ[v] = dict(
+            pages=len(rs),
+            read=sum(r["read"] for r in rs),
+            snr=float(np.mean([s["snr"] for s in seg])),
+            pcc=float(np.mean([s["pcc"] for s in seg])),
+            failed=float(np.mean([not s["read"] for s in seg])),
+            kaggle=float(10 * np.log10(max(np.mean([r["lin"] for r in rs]), 1e-12))),
+        )
     a.out.write_text(json.dumps(dict(summary=summ, pages=rows)))
     print("| variant | pages read | SNR (dB) | PCC | failed segments | Kaggle-style (dB) |")
     print("|---|---|---|---|---|---|")
     for v, s in summ.items():
-        print(f"| {v} | {s['read']}/{s['pages']} | {s['snr']:.2f} | {s['pcc']:.3f} | {100 * s['failed']:.0f}% | {s['kaggle']:.2f} |")
+        print(
+            f"| {v} | {s['read']}/{s['pages']} | {s['snr']:.2f} | {s['pcc']:.3f} | {100 * s['failed']:.0f}% | {s['kaggle']:.2f} |"
+        )
 
 
 def _read_ecgdig(args):
     path, cfg = args
     try:
         from ecgdig import Config, digitize
+
         r = digitize(path, Config(**cfg))
         S = np.full((12, 5000), np.nan)
         for i, n in enumerate(r["leads"]):
             if n in LEADS:
                 v = np.asarray(r["signals"][i], float)
-                S[LEADS.index(n), :min(5000, len(v))] = v[:5000]
+                S[LEADS.index(n), : min(5000, len(v))] = v[:5000]
         return S
     except Exception:  # noqa: BLE001
         return None

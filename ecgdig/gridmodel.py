@@ -8,6 +8,7 @@ Traces, text, shadows, stains and dot grids do not reach it. It replaces the cla
 the network does not decide the geometry, it only cleans what the geometry measures.
 Optional dependency: onnxruntime.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -32,10 +33,10 @@ def predict_phase(img_bgr: np.ndarray, model_path: str, tile: int = 512, margin:
             ph, pw = (-t.shape[0]) % 32, (-t.shape[1]) % 32
             if ph or pw:
                 t = np.pad(t, ((0, ph), (0, pw), (0, 0)), mode="edge")
-            o = sess.run(None, {"x": t.transpose(2, 0, 1)[None]})[0][0][:, :yb - ya, :xb - xa]
+            o = sess.run(None, {"x": t.transpose(2, 0, 1)[None]})[0][0][:, : yb - ya, : xb - xa]
             oy, ox = y0 - ya, x0 - xa
             hh, ww = min(step, H - y0), min(step, W - x0)
-            out[:, y0:y0 + hh, x0:x0 + ww] = o[:, oy:oy + hh, ox:ox + ww]
+            out[:, y0 : y0 + hh, x0 : x0 + ww] = o[:, oy : oy + hh, ox : ox + ww]
     out[8] = 1.0 / (1.0 + np.exp(-out[8]))
     return out
 
@@ -61,7 +62,9 @@ def grid_map_from_phase(P: np.ndarray, paper: np.ndarray | None = None) -> np.nd
 
 MIN_GAIN = [0.3]
 MAX_SIDE = [1600]
-MIN_COH = [0.9]    # agreement of the network's 5 mm phase with the fitted smooth grid, both axes   # line contrast the snapped network grid must reach on both axes to be used
+MIN_COH = [
+    0.9
+]  # agreement of the network's 5 mm phase with the fitted smooth grid, both axes   # line contrast the snapped network grid must reach on both axes to be used
 
 
 def grid_map(img_bgr: np.ndarray, paper: np.ndarray | None, model_path: str):
@@ -74,10 +77,14 @@ def grid_map(img_bgr: np.ndarray, paper: np.ndarray | None, model_path: str):
         # network, fit and snap at <= MAX_SIDE px (memory and time; the map is smooth), then the
         # coordinates are resized to the image and the lines drawn at full resolution
         import cv2
+
         H, W = img_bgr.shape[:2]
         sc = min(1.0, MAX_SIDE[0] / max(H, W))
-        small = cv2.resize(img_bgr, (max(32, round(W * sc)), max(32, round(H * sc))),
-                           interpolation=cv2.INTER_AREA) if sc < 1 else img_bgr
+        small = (
+            cv2.resize(img_bgr, (max(32, round(W * sc)), max(32, round(H * sc))), interpolation=cv2.INTER_AREA)
+            if sc < 1
+            else img_bgr
+        )
         P = predict_phase(small, model_path)
         G = None
         if float(P[8].mean()) > 0.1:
@@ -120,27 +127,28 @@ def _basis(x, y, deg):
     B, Bx, By = [], [], []
     for i in range(deg + 1):
         for j in range(deg + 1 - i):
-            B.append(x ** i * y ** j)
-            Bx.append(i * x ** max(i - 1, 0) * y ** j if i else np.zeros_like(x))
-            By.append(j * x ** i * y ** max(j - 1, 0) if j else np.zeros_like(x))
+            B.append(x**i * y**j)
+            Bx.append(i * x ** max(i - 1, 0) * y**j if i else np.zeros_like(x))
+            By.append(j * x**i * y ** max(j - 1, 0) if j else np.zeros_like(x))
     return np.stack(B, -1), np.stack(Bx, -1), np.stack(By, -1)
 
 
 def _fit_axis(zc, zs, z1c, z1s, w, xs, ys, scale, deg, iters=6):
     """One grid axis: polynomial u (mm) whose 5 mm phase matches the network's."""
     z = (zc + 1j * zs) / (np.abs(zc + 1j * zs) + 1e-6)
-    gx = np.angle(z[:, 1:] * np.conj(z[:, :-1]))[:-1, :]          # rad per sample step
+    gx = np.angle(z[:, 1:] * np.conj(z[:, :-1]))[:-1, :]  # rad per sample step
     gy = np.angle(z[1:, :] * np.conj(z[:-1, :]))[:, :-1]
     ww = (w[:-1, :-1] * w[:-1, 1:] * w[1:, :-1]).ravel()
     X, Y = xs[:-1, :-1].ravel(), ys[:-1, :-1].ravel()
     _, Bx, By = _basis(X, Y, deg)
-    k = 5.0 / (2 * np.pi) / scale                                   # rad per step -> mm per normalised unit
-    A = np.concatenate([Bx, By]); b = np.concatenate([gx.ravel(), gy.ravel()]) * k
+    k = 5.0 / (2 * np.pi) / scale  # rad per step -> mm per normalised unit
+    A = np.concatenate([Bx, By])
+    b = np.concatenate([gx.ravel(), gy.ravel()]) * k
     W = np.concatenate([ww, ww])
     sel = W > 0.05
     A, b, W = A[sel], b[sel], W[sel]
     coef = np.zeros(A.shape[1])
-    for _ in range(iters):                                          # IRLS, Huber
+    for _ in range(iters):  # IRLS, Huber
         r = A @ coef - b
         s = 1.4826 * np.median(np.abs(r)) + 1e-9
         hub = np.where(np.abs(r) <= 2 * s, 1.0, 2 * s / np.abs(r))
@@ -156,7 +164,7 @@ def _fit_axis(zc, zs, z1c, z1s, w, xs, ys, scale, deg, iters=6):
     z1 = (z1c + 1j * z1s) / (np.abs(z1c + 1j * z1s) + 1e-6)
     r1 = np.angle(z1 * np.exp(-2j * np.pi * u))
     c1 = np.sum(w * np.exp(1j * r1))
-    if np.abs(c1) > 0.3 * np.sum(w):                                # the 1 mm phase agrees enough
+    if np.abs(c1) > 0.3 * np.sum(w):  # the 1 mm phase agrees enough
         u = u + np.angle(c1) / (2 * np.pi)
     return coef, off, u
 
@@ -169,7 +177,8 @@ def fit_smooth(P: np.ndarray, deg: int = 4, step: int = 4):
     h, w = Ps.shape[1:]
     sc = max(H, W) / 2.0
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float64)
-    xs = (xs * step - W / 2) / sc; ys = (ys * step - H / 2) / sc
+    xs = (xs * step - W / 2) / sc
+    ys = (ys * step - H / 2) / sc
     wgt = np.clip(Ps[8].astype(np.float64), 0, 1) ** 2
     out = []
     for c in ((0, 1, 4, 5), (2, 3, 6, 7)):
@@ -180,12 +189,13 @@ def fit_smooth(P: np.ndarray, deg: int = 4, step: int = 4):
     maps = []
     for (coef, off), c in zip(out, ((0, 1, 4, 5), (2, 3, 6, 7))):
         u = np.empty((H, W), np.float64)
-        for y0 in range(0, H, 256):                                 # in row blocks (memory)
+        for y0 in range(0, H, 256):  # in row blocks (memory)
             yy, xx = np.meshgrid((np.arange(y0, min(H, y0 + 256)) - H / 2) / sc, xf1, indexing="ij")
             Bf, _, _ = _basis(xx.ravel(), yy.ravel(), deg)
-            u[y0:y0 + len(yy)] = (Bf @ coef).reshape(yy.shape)
+            u[y0 : y0 + len(yy)] = (Bf @ coef).reshape(yy.shape)
         u += off
-        z1 = (P[c[2]] + 1j * P[c[3]]); z1 = z1 / (np.abs(z1) + 1e-6)
+        z1 = P[c[2]] + 1j * P[c[3]]
+        z1 = z1 / (np.abs(z1) + 1e-6)
         c1 = np.sum(P[8] * np.exp(1j * np.angle(z1 * np.exp(-2j * np.pi * u))))
         if np.abs(c1) > 0.3 * P[8].sum():
             u = u + np.angle(c1) / (2 * np.pi)
@@ -201,10 +211,12 @@ def grid_map_smooth(P: np.ndarray, deg: int = 4) -> np.ndarray:
 def draw_grid(U, V, paper):
     """Clean grid map drawn from smooth coordinates (mm): 5 mm lines 0.5, 1 mm lines 0.25, about
     one pixel wide, on the paper only."""
+
     def dist_px(a, period):
-        d = np.abs((a + period / 2) % period - period / 2)          # mm to the nearest line
-        g = np.hypot(*np.gradient(a))                               # mm per px across the line
+        d = np.abs((a + period / 2) % period - period / 2)  # mm to the nearest line
+        g = np.hypot(*np.gradient(a))  # mm per px across the line
         return d / np.maximum(g, 1e-6)
+
     major = np.maximum(np.exp(-0.5 * (dist_px(U, 5.0) / 0.7) ** 2), np.exp(-0.5 * (dist_px(V, 5.0) / 0.7) ** 2))
     minor = np.maximum(np.exp(-0.5 * (dist_px(U, 1.0) / 0.6) ** 2), np.exp(-0.5 * (dist_px(V, 1.0) / 0.6) ** 2))
     G = (0.5 * major + 0.25 * minor * (1 - major)) * paper
@@ -221,13 +233,14 @@ def snap_offsets(img_bgr: np.ndarray, U: np.ndarray, V: np.ndarray, paper: np.nd
     out, gains = [], []
     for A in (U, V):
         a = A[::step, ::step]
-        g = np.hypot(*np.gradient(a)) / step + 1e-6                 # mm per px
+        g = np.hypot(*np.gradient(a)) / step + 1e-6  # mm per px
         offs = np.arange(0, 5, 0.04)
         sc = []
         for o in offs:
             d5 = np.abs((a + o + 2.5) % 5 - 2.5) / g
             d1 = np.abs((a + o + 0.5) % 1 - 0.5) / g
-            m5 = pm & (d5 < 0.8); m1 = pm & (d1 < 0.8) & ~m5
+            m5 = pm & (d5 < 0.8)
+            m1 = pm & (d1 < 0.8) & ~m5
             sc.append((d[m5].mean() if m5.any() else 0) + 0.5 * (d[m1].mean() if m1.any() else 0))
         sc = np.array(sc)
         k = int(np.argmax(sc))

@@ -1,16 +1,18 @@
 """The Kaggle kernel's time budget: networks while time allows, then classical, then skip."""
+
 import importlib.util
 import os
 
 import pytest
 
-pytest.importorskip("pandas")   # the kernel imports pandas (present on Kaggle)
+pytest.importorskip("pandas")  # the kernel imports pandas (present on Kaggle)
 
 
 def _load():
     os.environ.setdefault("ECG_COMP_DIR", "/nonexistent")
     spec = importlib.util.spec_from_file_location(
-        "kaggle_submission", os.path.join(os.path.dirname(__file__), "..", "kaggle", "submission.py"))
+        "kaggle_submission", os.path.join(os.path.dirname(__file__), "..", "kaggle", "submission.py")
+    )
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m

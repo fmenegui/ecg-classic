@@ -7,6 +7,7 @@ z-normalised correlation over the 10 s).
 
     python hybrid/ptbxl/dedupe.py --ptbxl PTBXL_DIR --kaggle KAGGLE_DIR --out exclude_ptbxl.txt
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,6 +26,7 @@ def _z(x):
 
 def ptbxl_lead2(root: Path):
     import wfdb
+
     rows = list(csv.DictReader(open(root / "ptbxl_database.csv")))
     ids, X = [], []
     for r in rows:
@@ -44,7 +46,7 @@ def kaggle_lead2(root: Path):
             continue
         c = rows[0].index("II")
         v = np.array([float(r[c]) if c < len(r) and r[c] != "" else np.nan for r in rows[1:]], np.float32)
-        n = len(v)   # 10 s at 250-1025 Hz -> 100 Hz
+        n = len(v)  # 10 s at 250-1025 Hz -> 100 Hz
         t = np.linspace(0, n - 1, 1000)
         ok = np.isfinite(v)
         if ok.sum() < n * 0.9:
@@ -70,8 +72,13 @@ def main():
     excl = sorted({int(pid[b]) for b, c in zip(best, cb) if c >= a.th})
     a.out.write_text("\n".join(map(str, excl)) + "\n")
     hist = np.histogram(cb, bins=[-1, 0.5, 0.8, 0.9, 0.95, 0.99, 1.01])[0].tolist()
-    stats = dict(kaggle=len(kid), ptbxl=len(pid), matched=int((cb >= a.th).sum()), excluded=len(excl),
-                 best_corr_hist=dict(zip(["<0.5", "0.5-0.8", "0.8-0.9", "0.9-0.95", "0.95-0.99", ">=0.99"], hist)))
+    stats = dict(
+        kaggle=len(kid),
+        ptbxl=len(pid),
+        matched=int((cb >= a.th).sum()),
+        excluded=len(excl),
+        best_corr_hist=dict(zip(["<0.5", "0.5-0.8", "0.8-0.9", "0.9-0.95", "0.95-0.99", ">=0.99"], hist)),
+    )
     a.out.with_suffix(".json").write_text(json.dumps(stats, indent=1))
     print(json.dumps(stats), flush=True)
 

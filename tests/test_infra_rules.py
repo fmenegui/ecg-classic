@@ -1,4 +1,5 @@
 """Infrastructure rules checked on every push (docs/runpod-troubleshooting.md says why each exists)."""
+
 import re
 from pathlib import Path
 
@@ -52,16 +53,22 @@ def test_pods_always_terminated_and_followers_bounded():
             body = yaml.safe_dump(steps)
             if "cpu-start" not in body and "runpod_ctl.py run" not in body:
                 continue
-            stops = [s for s in steps if "stop" in str(s.get("run", "")) and ("runpod_v2.py stop" in str(s.get("run"))
-                                                                          or "runpod_ctl.py stop" in str(s.get("run")))]
-            assert stops and all(str(s.get("if", "")).startswith("always()") for s in stops), f"{name}:{job_name} pod not always terminated"
+            stops = [
+                s
+                for s in steps
+                if "stop" in str(s.get("run", ""))
+                and ("runpod_v2.py stop" in str(s.get("run")) or "runpod_ctl.py stop" in str(s.get("run")))
+            ]
+            assert stops and all(str(s.get("if", "")).startswith("always()") for s in stops), (
+                f"{name}:{job_name} pod not always terminated"
+            )
             assert int(job.get("timeout-minutes", 360)) <= 355, f"{name}:{job_name} timeout"
             assert "FOLLOW_UNTIL" in body, f"{name}:{job_name} follower not bounded"
 
 
 def test_artifacts_never_carry_data():
     bad = re.compile(r"physionet/data|/sig\b|sig/|realstrips|visual_data|kaggle/train|\.png|/data/")
-    for name, (text, wf) in _wfs().items():
+    for name, (_text, wf) in _wfs().items():
         for job in wf["jobs"].values():
             for st in job.get("steps", []):
                 if "upload-artifact" in str(st.get("uses", "")):

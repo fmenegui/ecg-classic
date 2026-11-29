@@ -6,14 +6,18 @@ goes back to Claude). Each rule names the loss that made it (docs/runpod-trouble
 An explicit owner decision can pass a rule by putting the marker ALLOW_<RULE> in the command,
 e.g. `ALLOW_EXPENSIVE_GPU=1 gh workflow run ...`.
 """
+
 import json
 import re
 import sys
 
 
 def block(rule, why):
-    print(f"Blocked by .claude/hooks/guard.py [{rule}]: {why} "
-          f"(see docs/runpod-troubleshooting.md; the owner can allow it with ALLOW_{rule}).", file=sys.stderr)
+    print(
+        f"Blocked by .claude/hooks/guard.py [{rule}]: {why} "
+        f"(see docs/runpod-troubleshooting.md; the owner can allow it with ALLOW_{rule}).",
+        file=sys.stderr,
+    )
     sys.exit(2)
 
 
@@ -30,15 +34,19 @@ def main():
     # secrets: the RunPod API is called by the workflows only; a pod listing carries the Kaggle token
     if re.search(r"api\.runpod\.(io|ai)|runpodctl\s+(get|pod)", cmd) and not allowed("RUNPOD_API"):
         block("RUNPOD_API", "do not call the RunPod API from here; a pod listing prints the Kaggle token")
-    if re.search(r"gh\s+(secret|variable)\s+(list|get)|printenv|\benv\b\s*\|", cmd) and "KAGGLE" in cmd.upper() \
-            and not allowed("SECRETS"):
+    if (
+        re.search(r"gh\s+(secret|variable)\s+(list|get)|printenv|\benv\b\s*\|", cmd)
+        and "KAGGLE" in cmd.upper()
+        and not allowed("SECRETS")
+    ):
         block("SECRETS", "never print secrets or environments")
 
     if "gh workflow run" in cmd or "/dispatches" in cmd:
         # expensive cards: the CPU generator makes a 4090 wait for data (Nov 16: ~5 USD lost)
         gpus = re.findall(r"gpu=(\"[^\"]*\"|'[^']*'|\S+)", cmd)
-        if any(re.search(r"4090|L40|A100|H100|H200|A6000|6000 Ada", g, re.I) for g in gpus) \
-                and not allowed("EXPENSIVE_GPU"):
+        if any(re.search(r"4090|L40|A100|H100|H200|A6000|6000 Ada", g, re.I) for g in gpus) and not allowed(
+            "EXPENSIVE_GPU"
+        ):
             block("EXPENSIVE_GPU", "cheap cards only (<= 0.5 USD/h)")
         # GitHub kills jobs at 355 min: a longer job loses its artifact (Nov 19: rowheavy3d)
         m = re.search(r"max_hours=[\"']?([0-9.]+)", cmd)
@@ -60,8 +68,11 @@ def main():
             block("STOP_ALL", "gpu-stop-all kills every training pod of the account, also parallel runs")
 
     # competition data never goes into git
-    if re.search(r"git\s+add", cmd) and re.search(r"physionet/data|/sig/|realstrips/|visual_data|\.npz\b|kaggle/train",
-                                                   cmd) and not allowed("DATA_IN_GIT"):
+    if (
+        re.search(r"git\s+add", cmd)
+        and re.search(r"physionet/data|/sig/|realstrips/|visual_data|\.npz\b|kaggle/train", cmd)
+        and not allowed("DATA_IN_GIT")
+    ):
         block("DATA_IN_GIT", "competition and benchmark data never go into the repository")
 
 

@@ -1,4 +1,5 @@
 """The solution write-ups carry a version, a date and the commit they describe; their figures exist."""
+
 import re
 import subprocess
 from pathlib import Path

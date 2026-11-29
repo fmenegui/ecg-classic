@@ -5,36 +5,53 @@ Full pipeline: image -> 12 leads (mV, fs Hz).
     res = digitize("ecg.jpg")            # automatic layout
     res["signals"]  # (12, N) float32, NaN where the lead is not shown
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass
 import dataclasses
 import os
-import numpy as np
+from dataclasses import dataclass
+
 import cv2
+import numpy as np
 
+from . import scope as _scope
+from .extract import (
+    binarize,
+    calibrate_pen,
+    centerline_from_envelopes,
+    column_runs,
+    detect_pulse,
+    envelope_edges,
+    find_rows,
+    horizontal_halfwidth,
+    ink_map,
+    mark_occlusions,
+    pulse_rows,
+    refine_steep,
+    row_extent,
+    selected_envelopes,
+    trace_likeness,
+    viterbi_track,
+)
 from .geometry import rectify
-from .extract import (ink_map, binarize, find_rows, row_extent, detect_pulse, pulse_rows,
-                      column_runs, viterbi_track, selected_envelopes, envelope_edges,
-                      centerline_from_envelopes, calibrate_pen, mark_occlusions, horizontal_halfwidth,
-                      trace_likeness, refine_steep)
-
-from .layouts import LEADS, LIBRARY as LAYOUTS, is_limb
 from .layout_engine import Ctx as _LayoutCtx
+from .layouts import LEADS, is_limb
+from .layouts import LIBRARY as LAYOUTS
 
 
 @dataclass
 class Config:
-    R: float = 10.0            # px/mm of the rectified frame
+    R: float = 10.0  # px/mm of the rectified frame
     fs: int = 500
     duration: float | None = None  # seconds shown per row; None = measured (trace ends)
-    speed: float | None = None     # mm/s; None = read "NN mm/s" on the page, else QRS/RR
-    gain: float | None = None      # mm/mV for every lead; None = measured on the pulses
-    layout: str | list = "auto"    # "auto", a library name or a list of rows of names
-    einthoven: bool = True     # fusion with Einthoven/Goldberger constraints
-    fill_limb: bool = False    # rebuild limb leads where possible
+    speed: float | None = None  # mm/s; None = read "NN mm/s" on the page, else QRS/RR
+    gain: float | None = None  # mm/mV for every lead; None = measured on the pulses
+    layout: str | list = "auto"  # "auto", a library name or a list of rows of names
+    einthoven: bool = True  # fusion with Einthoven/Goldberger constraints
+    fill_limb: bool = False  # rebuild limb leads where possible
     ppmm: float | None = None  # px/mm of the original image, if known (DPI/25.4)
-    pen: str = "measure"       # horizontal pen width: measure | calibrate | isotropic
+    pen: str = "measure"  # horizontal pen width: measure | calibrate | isotropic
     # beat registration only corrects shear above this (mm at 25 mm/s): the QRS instant
     # differs between leads for physiological reasons (p90 ~12 ms), which mimics a shear of
     # up to ~0.5 mm; below that the registration hurts more than it helps
@@ -42,44 +59,46 @@ class Config:
     # non-flat paper: "poly" (global cubic polynomial), "cell" (+ local field on 5 mm cells,
     # follows creases and folds) or "none"
     nonrigid: str = "cell"
-    major_snap: bool = True   # fit on the major lines (5 mm)
-    fine_snap: bool = True    # fit on the minor lines (1 mm)
+    major_snap: bool = True  # fit on the major lines (5 mm)
+    fine_snap: bool = True  # fit on the minor lines (1 mm)
     steep_subpx: bool = False  # sub-pixel instant on steep stretches (experimental)
-    edge_stroke: bool = True   # follow a steep stroke into the lead-switch mark (QRS at the boundary)
-    synth: bool = True         # analysis-by-synthesis fit: Gaussian pen + blur (thin trace)
-    bridge: bool = True        # Viterbi: a vertical jump linked by weak ink costs little
+    edge_stroke: bool = True  # follow a steep stroke into the lead-switch mark (QRS at the boundary)
+    synth: bool = True  # analysis-by-synthesis fit: Gaussian pen + blur (thin trace)
+    bridge: bool = True  # Viterbi: a vertical jump linked by weak ink costs little
     synth_max_shift: float = 1.5
     synth_order: str = "sort"
     fit_kw: dict = None
-    rigid_edges: bool = True     # Viterbi: a steep stroke translating as a whole does not pay edge continuity
-    pulse_retry: bool = True     # pulse also searched from the common left margin of the rows
-    row_beats: bool = True       # edge rows without QRS simultaneous with the others are dropped
-    ink_model: str = ""         # path of the trace-segmenter ONNX (hybrid mode)
-    page_model: str = ""        # path of the page-structure ONNX (ecgdig/pagemodel.py): rows and columns
-    page_orient: bool = True    # with page_model: the network also picks the page rotation
-    page_select: bool = True    # with page_model: read with and without the network, keep the
-                                # reading with the better internal quality (_reading_score)
+    rigid_edges: bool = True  # Viterbi: a steep stroke translating as a whole does not pay edge continuity
+    pulse_retry: bool = True  # pulse also searched from the common left margin of the rows
+    row_beats: bool = True  # edge rows without QRS simultaneous with the others are dropped
+    ink_model: str = ""  # path of the trace-segmenter ONNX (hybrid mode)
+    page_model: str = ""  # path of the page-structure ONNX (ecgdig/pagemodel.py): rows and columns
+    page_orient: bool = True  # with page_model: the network also picks the page rotation
+    page_select: bool = True  # with page_model: read with and without the network, keep the
+    # reading with the better internal quality (_reading_score)
     page_margin: float = 0.0
-    page_margin_same: float = 0.1   # PM-ECG-ID, network v1: 0 -> 9.06, 0.1 -> 9.22 dB (simulated)
+    page_margin_same: float = 0.1  # PM-ECG-ID, network v1: 0 -> 9.06, 0.1 -> 9.22 dB (simulated)
     # the network reading drops a rhythm strip the classical reading has, same lead block
     # (3x4+1 -> 3x4): on Kaggle (all 3x4+1) that was 384 of 8,352 images and cost 0.31 dB.
     # Simulated on PM-ECG-ID (5,700 ECGs, network v1): unconditional -0.09 dB, margin 0.5 -0.03 dB
     page_margin_rhythm: float = 0.5
     dewarp_margin: float = 0.0
-    photo_norm: bool = True     # per-page tone map before reading (ecgdig/photonorm.py); default since Nov 21
-    photo_norm_range: int = 100     # pages whose grey levels span less than this are tone-mapped
+    photo_norm: bool = True  # per-page tone map before reading (ecgdig/photonorm.py); default since Nov 21
+    photo_norm_range: int = 100  # pages whose grey levels span less than this are tone-mapped
     photo_norm_gamma_min: float = 0.35  # PM dev, Nov 21: 0.2 +0.62, 0.35 +0.70, 0.5 +0.58 dB
-    photo_norm_white_max: bool = True   # white faint pages: stretch the brightest channel's range (PM dev +0.19 dB, Nov 21)
-    dewarp_model: str = ""      # page-flattening ONNX (ecgdig/dewarp.py): the photo is also read
-                                # flattened, and the reading with the better quality is kept
-    ink_mix: float = 1.0        # 1 = network only; <1 mixes with the classical map
+    photo_norm_white_max: bool = (
+        True  # white faint pages: stretch the brightest channel's range (PM dev +0.19 dB, Nov 21)
+    )
+    dewarp_model: str = ""  # page-flattening ONNX (ecgdig/dewarp.py): the photo is also read
+    # flattened, and the reading with the better quality is kept
+    ink_mix: float = 1.0  # 1 = network only; <1 mixes with the classical map
     # with ink_model: "model" reads the page with the network's ink map only; "select" reads it
     # both ways and keeps the reading with the better internal quality (no ground truth)
     hybrid: str = "select"
     hybrid_margin: float = 0.2  # the network's reading must beat the classical one by this much
     # path of the row-network ONNX: each row's trace is read from the network's map of THAT row
     # (neighbours, grid, text removed); rows, layout, time axis and gain stay classical
-    grid_model: str = ""        # ONNX of the grid-phase network: grid map seen by the network (hybrid geometry)
+    grid_model: str = ""  # ONNX of the grid-phase network: grid map seen by the network (hybrid geometry)
     row_model: str = ""
     # "replace" (default since Nov 27): the network everywhere; "fuse": only where the classical reading fails
     row_mode: str = "replace"
@@ -92,25 +111,27 @@ class Config:
     # when the restorer changed the page, read the original too and keep the reading with the
     # better internal quality (_reading_score); res["restore"]["chosen"] says which
     restore_select: bool = True
-    page_select_keep: bool = False   # page_select: also return both readings' features and the other reading
-    page_selector: str = ""     # page_select: a fitted choice (benchmarks/selector/fit.py JSON) instead of the score margin
-    start_model: str = ""       # row-start network (hybrid/startnet.py): sub-pixel time origin
-    prewarp: bool = False          # coarse perspective from the outline of the gridded area
+    page_select_keep: bool = False  # page_select: also return both readings' features and the other reading
+    page_selector: str = (
+        ""  # page_select: a fitted choice (benchmarks/selector/fit.py JSON) instead of the score margin
+    )
+    start_model: str = ""  # row-start network (hybrid/startnet.py): sub-pixel time origin
+    prewarp: bool = False  # coarse perspective from the outline of the gridded area
     adaptive_threshold: bool = True  # light trace: redo the binarization with a lower threshold
-    pulse_rows: bool = True       # baselines from the calibration pulses when there are >= 3
-    row_chain: bool = True        # row extent crosses the gap between columns
-    paper_crop: bool = True       # crop to the sheet when it fills < 30% of the frame
-    max_side: int = 5000          # downscale images larger than this (memory)
-    band_sp: float = 1.6        # trace search band: +-band_sp row spacings
-    right_anchor: bool = True   # non-standard duration with agreeing ends: anchor at the end
-    extrap_cap: bool = True     # extrapolation ramp at lead switches limited to 2 mm
-    pulse_col: bool = True      # pulse column detached from the trace: erase it and use it for gain
-    col_gap: bool = True        # common gap between equal columns: removed from the image
-    col_align: bool = True      # columns with their own baselines: realign each band
-    limb_log: bool = True       # physics in the layout as a log-likelihood of the residual
-    fit: str = "none"          # "lsf": inverse rendering with the measured pen profile
+    pulse_rows: bool = True  # baselines from the calibration pulses when there are >= 3
+    row_chain: bool = True  # row extent crosses the gap between columns
+    paper_crop: bool = True  # crop to the sheet when it fills < 30% of the frame
+    max_side: int = 5000  # downscale images larger than this (memory)
+    band_sp: float = 1.6  # trace search band: +-band_sp row spacings
+    right_anchor: bool = True  # non-standard duration with agreeing ends: anchor at the end
+    extrap_cap: bool = True  # extrapolation ramp at lead switches limited to 2 mm
+    pulse_col: bool = True  # pulse column detached from the trace: erase it and use it for gain
+    col_gap: bool = True  # common gap between equal columns: removed from the image
+    col_align: bool = True  # columns with their own baselines: realign each band
+    limb_log: bool = True  # physics in the layout as a log-likelihood of the residual
+    fit: str = "none"  # "lsf": inverse rendering with the measured pen profile
     refuse_below: float | None = None  # leads with a quality score below this come out as NaN
-    orient_check: bool = True     # 0 vs 180 degrees decided by the layout when pulses and labels do not break the tie
+    orient_check: bool = True  # 0 vs 180 degrees decided by the layout when pulses and labels do not break the tie
     # threads for the per-segment analysis-by-synthesis fits (the result does not depend on it;
     # evaluations run several images in parallel processes and keep 1)
     threads: int = 1
@@ -150,6 +171,7 @@ def _row_quick_trace(B, D, rows, R, x0, span_px, full=False):
 def _corr(a, b, win=151):
     """Correlation after removing the baseline (~0.6 s moving median) and filling gaps."""
     from scipy.ndimage import median_filter
+
     m = ~np.isnan(a) & ~np.isnan(b)
     if m.sum() < 50:
         return 0.0
@@ -162,8 +184,6 @@ def _corr(a, b, win=151):
     if a.std() == 0 or b.std() == 0:
         return 0.0
     return float(np.corrcoef(a, b)[0, 1])
-
-
 
 
 def _runs_bool(m):
@@ -218,7 +238,7 @@ def _edge_stroke(xs, top, bot, x_from, x_to, rv, R, side):
     if not (0 <= q < len(xs)):
         return np.zeros(0), np.zeros(0)
     best = None
-    for d in (1, -1):                # +1 falling (y grows), -1 rising
+    for d in (1, -1):  # +1 falling (y grows), -1 rising
         e = (lambda k: bot[k] - rv) if d > 0 else (lambda k: top[k] + rv)
         prev, pts, k, stop = e(q), [], q + step, None
         while 0 <= k < len(xs) and (k - qend) * step <= 1:
@@ -254,7 +274,7 @@ def _cut_leading_pulse(v, fs):
     k = int(0.04 * fs)
     best = None
     for i in range(0, n - k):
-        seg = w[i:i + k]
+        seg = w[i : i + k]
         if not np.isfinite(seg).all():
             continue
         m = float(np.median(seg))
@@ -263,21 +283,25 @@ def _cut_leading_pulse(v, fs):
             j = i + k
             while j < n and np.isfinite(w[j]) and abs(w[j] - m) < 0.5 * abs(m):
                 j += 1
-            drop = j < n and np.isfinite(w[min(n - 1, j + int(0.02 * fs))]) and \
-                abs(w[min(n - 1, j + int(0.02 * fs))]) < 0.35 * abs(m)
+            drop = (
+                j < n
+                and np.isfinite(w[min(n - 1, j + int(0.02 * fs))])
+                and abs(w[min(n - 1, j + int(0.02 * fs))]) < 0.35 * abs(m)
+            )
             if drop:
                 best = j
                 break
     if best is None:
         return v
     out = v.copy()
-    out[:min(len(v), best + int(0.01 * fs))] = np.nan
+    out[: min(len(v), best + int(0.01 * fs))] = np.nan
     return out
+
 
 def _box_cols(xa, n, boxes, pad=2):
     """For each label box crossing [xa, xa+n): (i0, i1, y0, y1) in local indices."""
     out = []
-    for (bx0, by0, bx1, by1) in boxes:
+    for bx0, by0, bx1, by1 in boxes:
         i0, i1 = max(0, bx0 - pad - xa), min(n, bx1 + pad + 1 - xa)
         if i1 > i0:
             out.append((i0, i1, by0 - pad, by1 + pad))
@@ -302,6 +326,7 @@ def _mask_label_edges(job, boxes):
             t[(t >= y0) & (t <= y1)] = np.nan
             b[(b >= y0) & (b <= y1)] = np.nan
 
+
 def _beat_xs(B, y, half, R, ext=None):
     """x positions of the complexes (QRS) of a row: columns where the band ink extends
     vertically well beyond the typical trace (fast upstroke/downstroke)."""
@@ -309,7 +334,7 @@ def _beat_xs(B, y, half, R, ext=None):
     a, b = max(0, int(y - half)), min(H, int(y + half))
     band = B[a:b]
     if ext:
-        band = band[:, max(0, int(ext[0])):min(W, int(ext[1]))]
+        band = band[:, max(0, int(ext[0])) : min(W, int(ext[1]))]
         x_off = max(0, int(ext[0]))
     else:
         x_off = 0
@@ -317,7 +342,7 @@ def _beat_xs(B, y, half, R, ext=None):
     if has.sum() < 20 * R:
         return np.array([])
     idx = np.arange(band.shape[0])[:, None]
-    top = np.where(band, idx, 10 ** 6).min(0)
+    top = np.where(band, idx, 10**6).min(0)
     bot = np.where(band, idx, -1).max(0)
     span = np.where(has, bot - top, 0).astype(float)
     base = float(np.median(span[has]))
@@ -325,9 +350,9 @@ def _beat_xs(B, y, half, R, ext=None):
     sp = span > thr
     runs = np.diff(np.r_[0, sp.astype(np.int8), 0])
     st, en = np.nonzero(runs == 1)[0], np.nonzero(runs == -1)[0]
-    xs, last = [], -10 ** 9
+    xs, last = [], -(10**9)
     for s_, e_ in zip(st, en):
-        if e_ - s_ > 6 * R:      # too wide for a QRS (text block, border)
+        if e_ - s_ > 6 * R:  # too wide for a QRS (text block, border)
             continue
         c = 0.5 * (s_ + e_)
         if c - last > 5 * R:
@@ -352,7 +377,8 @@ def _beat_coherence_drop(B, peaks, ext, half, R):
         if len(bx[i]) < 2 or len(bx[j]) < 2:
             return 0.0
         d = np.abs(bx[i][:, None] - bx[j][None, :])
-        p_ = float(np.mean(d.min(1) < 2.5 * R)); r_ = float(np.mean(d.min(0) < 2.5 * R))
+        p_ = float(np.mean(d.min(1) < 2.5 * R))
+        r_ = float(np.mean(d.min(0) < 2.5 * R))
         return 2 * p_ * r_ / max(p_ + r_, 1e-9)
 
     F = np.array([[f1(i, j) if i != j else np.nan for j in range(n)] for i in range(n)])
@@ -394,12 +420,12 @@ def _excursions(B, y, half, R, dev_mm=3.0):
     band = B[a:b]
     yy = np.arange(a, b)[:, None]
     far = (band & (np.abs(yy - y) >= d)).any(0)
-    near = band[max(0, y - a - int(1.5 * R)):y - a + int(1.5 * R)].any(0)
+    near = band[max(0, y - a - int(1.5 * R)) : y - a + int(1.5 * R)].any(0)
     far &= cv2.dilate(near.astype(np.uint8).reshape(1, -1), np.ones((1, int(2 * R) | 1), np.uint8)).ravel() > 0
     runs = np.diff(np.r_[0, far.astype(np.int8), 0])
     st, en = np.nonzero(runs == 1)[0], np.nonzero(runs == -1)[0]
     # stretches less than 2 mm apart count as one
-    n, last = 0, -10 ** 9
+    n, last = 0, -(10**9)
     for s_, e_ in zip(st, en):
         if s_ - last > 2 * R:
             n += 1
@@ -451,6 +477,7 @@ def _column_gaps(B, rows, ext, half, R, min_mm=2.0, max_mm=15.0):
         occ_raw |= B[a:b, L:Rr].any(0)
     d = np.diff(np.concatenate([[1], occ.astype(np.int8), [1]]))
     s_, e_ = np.nonzero(d == -1)[0], np.nonzero(d == 1)[0]
+
     def _text_only(a, b):
         # raw ink in the gap = letters: in each row <= 6 small components, 1.2 to 5 mm tall;
         # slivers of a broken trace are many, short and scattered
@@ -458,7 +485,7 @@ def _column_gaps(B, rows, ext, half, R, min_mm=2.0, max_mm=15.0):
             return False
         for y in rows:
             ya_, yb_ = max(0, int(y - half)), min(B.shape[0], int(y + half))
-            ids = np.unique(lab_[ya_:yb_, L + a:L + b])
+            ids = np.unique(lab_[ya_:yb_, L + a : L + b])
             ids = ids[ids > 0]
             if len(ids) > 6 or not small[ids].all():
                 return False
@@ -466,9 +493,16 @@ def _column_gaps(B, rows, ext, half, R, min_mm=2.0, max_mm=15.0):
             if len(ids) and (hs.max() < 1.2 * R or hs.max() > 5 * R):
                 return False
         return True
-    gaps = [(L + a, L + b) for a, b in zip(s_, e_) if min_mm * R <= b - a <= max_mm * R and a > 0 and b < len(occ)
-            # a label fills part of the gap; a trace broken into pieces (low contrast) fills almost all of it
-            and (occ_raw[a:b].mean() <= 0.5 or _text_only(a, b))]
+
+    gaps = [
+        (L + a, L + b)
+        for a, b in zip(s_, e_)
+        if min_mm * R <= b - a <= max_mm * R
+        and a > 0
+        and b < len(occ)
+        # a label fills part of the gap; a trace broken into pieces (low contrast) fills almost all of it
+        and (occ_raw[a:b].mean() <= 0.5 or _text_only(a, b))
+    ]
     if not gaps or len(gaps) > 5:
         return None
     # columns between the gaps of the same width
@@ -485,13 +519,15 @@ def _column_gaps(B, rows, ext, half, R, min_mm=2.0, max_mm=15.0):
             return None
     elif (max(widths) - min(widths)) > 0.03 * np.median(widths):
         # 2 columns: the first may have the calibration pulse extra (as in the 3+ case)
-        if not (GAP_PULSE_SLACK[0] and 0 <= widths[0] - widths[1] <= 15 * R
-                and widths[0] - widths[1] - 0.03 * widths[1] <= 15 * R):
+        if not (
+            GAP_PULSE_SLACK[0]
+            and 0 <= widths[0] - widths[1] <= 15 * R
+            and widths[0] - widths[1] - 0.03 * widths[1] <= 15 * R
+        ):
             return None
     if min(widths) < 20 * R:
         return None
     return gaps
-
 
 
 def _label_gaps(B, rows, ext, half, R):
@@ -509,7 +545,7 @@ def _label_gaps(B, rows, ext, half, R):
         return None
     occ = np.zeros(Rr - L, bool)
     for y in rows:
-        occ |= B[max(0, int(y - half)):int(y + half), L:Rr].any(0)
+        occ |= B[max(0, int(y - half)) : int(y + half), L:Rr].any(0)
     d = np.diff(np.concatenate([[1], occ.astype(np.int8), [1]]))
     s_, e_ = np.nonzero(d == -1)[0], np.nonzero(d == 1)[0]
     slivers = [(L + a, L + b) for a, b in zip(s_, e_) if b - a >= max(2, 0.2 * R) and 0 < a and b < len(occ)]
@@ -517,7 +553,7 @@ def _label_gaps(B, rows, ext, half, R):
         return None
     kh = int(4 * R) | 1
     Bh = cv2.morphologyEx(B.astype(np.uint8), cv2.MORPH_OPEN, np.ones((1, kh), np.uint8)) > 0
-    hb = [Bh[max(0, int(y - half)):int(y + half)].any(0) for y in rows]
+    hb = [Bh[max(0, int(y - half)) : int(y + half)].any(0) for y in rows]
     # (2 columns: a 6x2 has no label in the gap often enough to be worth the risk; measured
     # on the whole PM-ECG-ID database it lost more 6x2 pages than it gained)
     for k in (4, 3):
@@ -531,8 +567,8 @@ def _label_gaps(B, rows, ext, half, R):
             a_, b_ = min(near, key=lambda g: abs(0.5 * (g[0] + g[1]) - xc))
             lo, hi = [], []
             for h in hb:
-                left = np.nonzero(h[max(0, a_ - int(25 * R)):a_])[0]
-                right = np.nonzero(h[b_:b_ + int(15 * R)])[0]
+                left = np.nonzero(h[max(0, a_ - int(25 * R)) : a_])[0]
+                right = np.nonzero(h[b_ : b_ + int(15 * R)])[0]
                 if len(left):
                     lo.append(max(0, a_ - int(25 * R)) + left[-1] + 1)
                 if len(right):
@@ -548,8 +584,11 @@ def _label_gaps(B, rows, ext, half, R):
         edges = [L] + [x for c in cuts for x in c] + [Rr]
         widths = [edges[2 * i + 1] - edges[2 * i] for i in range(k)]
         wm = float(np.median(widths[1:]))
-        if wm < 20 * R or any(abs(x - wm) > 0.04 * wm for x in widths[1:]) or \
-                not (-0.04 * wm <= widths[0] - wm <= 0.04 * wm + 15 * R):
+        if (
+            wm < 20 * R
+            or any(abs(x - wm) > 0.04 * wm for x in widths[1:])
+            or not (-0.04 * wm <= widths[0] - wm <= 0.04 * wm + 15 * R)
+        ):
             continue
         return cuts
     return None
@@ -562,6 +601,7 @@ def _mid_pulse_cuts(B, rows, ext, half, R):
     >= 2), in the middle 20-80% of the rows, and columns of equal width after the cut (the
     first may carry the start pulse, up to 15 mm more)."""
     from .extract import find_pulses
+
     ex = [e for e in ext if e]
     if len(rows) < 2 or len(ex) < len(rows):
         return None
@@ -589,10 +629,11 @@ def _mid_pulse_cuts(B, rows, ext, half, R):
         return None
     occ = np.zeros(B.shape[1], bool)
     for y in rows:
-        occ |= B[max(0, int(y - half)):int(y + half)].any(0)
+        occ |= B[max(0, int(y - half)) : int(y + half)].any(0)
     cuts = []
     for g in groups:
-        a_ = int(min(c[0] for c in g) - 0.3 * R); b_ = int(max(c[1] for c in g) + 0.3 * R)
+        a_ = int(min(c[0] for c in g) - 0.3 * R)
+        b_ = int(max(c[1] for c in g) + 0.3 * R)
         while a_ > L and not occ[a_ - 1]:
             a_ -= 1
         while b_ < Rr and not occ[b_]:
@@ -601,8 +642,11 @@ def _mid_pulse_cuts(B, rows, ext, half, R):
     edges = [L] + [x for c in cuts for x in c] + [Rr]
     widths = [edges[2 * i + 1] - edges[2 * i] for i in range(len(cuts) + 1)]
     w = float(np.median(widths[1:]))
-    if w < 20 * R or any(abs(x - w) > 0.04 * w for x in widths[1:]) or \
-            not (-0.04 * w <= widths[0] - w <= 0.04 * w + 15 * R):
+    if (
+        w < 20 * R
+        or any(abs(x - w) > 0.04 * w for x in widths[1:])
+        or not (-0.04 * w <= widths[0] - w <= 0.04 * w + 15 * R)
+    ):
         return None
     return cuts
 
@@ -617,8 +661,10 @@ def _rows_from_hint(B, R, rows, cov, ext_hint=None):
     if ext_hint is not None and len(ext_hint) == len(ext):
         # extents seen by the page-structure network: a faint or broken trace gives the binary
         # map a short extent, and the time axis (duration, origin) would follow it
-        ext = [(int(h[0]), int(h[1])) if (e is None or (e[1] - e[0]) < 0.8 * (h[1] - h[0])) else e
-               for e, h in zip(ext, ext_hint)]
+        ext = [
+            (int(h[0]), int(h[1])) if (e is None or (e[1] - e[0]) < 0.8 * (h[1] - h[0])) else e
+            for e, h in zip(ext, ext_hint)
+        ]
     pulses = []
     for i, (y, e) in enumerate(zip(peaks, ext)):
         up_sp = (y - peaks[i - 1]) if i > 0 else spacing
@@ -628,10 +674,15 @@ def _rows_from_hint(B, R, rows, cov, ext_hint=None):
             p_ = None
         pulses.append(p_)
     ok = [p for p in pulses if p is not None]
-    if len(ok) >= 2:   # pulses count if they agree in height and column
-        h0 = float(np.median([p["foot"] - p["top"] for p in ok])); x0_ = float(np.median([p["x_start"] for p in ok]))
-        pulses = [p if (p is not None and abs((p["foot"] - p["top"]) - h0) <= 0.2 * h0 and abs(p["x_start"] - x0_) <= 3 * R)
-                  else None for p in pulses]
+    if len(ok) >= 2:  # pulses count if they agree in height and column
+        h0 = float(np.median([p["foot"] - p["top"] for p in ok]))
+        x0_ = float(np.median([p["x_start"] for p in ok]))
+        pulses = [
+            p
+            if (p is not None and abs((p["foot"] - p["top"]) - h0) <= 0.2 * h0 and abs(p["x_start"] - x0_) <= 3 * R)
+            else None
+            for p in pulses
+        ]
     else:
         pulses = [None] * len(pulses)
     return peaks, cov, ext, pulses, spacing
@@ -642,6 +693,7 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
     H, W = B.shape
     _prow_set = [None]
     from .extract import GRID_SEGS, clean_grid_segments
+
     # monochrome grid broken in the binary map: removed to find rows (horizontal) and to count
     # beats (vertical too); pulses and extents use B
     Br = clean_grid_segments(B, R, axes=(1,)) if GRID_SEGS[0] else B
@@ -666,7 +718,7 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
                 for j in (i - 1, i + 1):
                     if 0 <= j < len(peaks) and abs(peaks[j] - peaks[i]) < 8 * R:
                         a_, b_ = sorted((int(peaks[i]), int(peaks[j])))
-                        close_[i] |= cov[a_:b_ + 1].min() < 0.6 * cov[peaks[i]]
+                        close_[i] |= cov[a_ : b_ + 1].min() < 0.6 * cov[peaks[i]]
             ok |= hi_ & ((tl >= 0.2 * tl.max()) | close_)
         weak = ~ok & (raw >= 0.3 * max(raw.max(), 1e-9))
         # "weak" rows only enter if they continue the regular spacing of the strong ones
@@ -680,7 +732,8 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
                 for i in np.nonzero(weak & ~ok)[0]:
                     dmin = np.min(np.abs(acc - peaks[i]))
                     if 0.8 * sp0 <= dmin <= 1.25 * sp0:
-                        ok[i] = True; changed = True
+                        ok[i] = True
+                        changed = True
         # light/broken trace row (low tl) at the regular block step and with QRS in the same
         # columns as the accepted rows: it is ECG (the rows are simultaneous)
         if ok.sum() >= 3 and (~ok).any():
@@ -699,7 +752,8 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
                     if len(bj) < 2:
                         continue
                     d_ = np.abs(bi[:, None] - bj[None, :])
-                    p_ = float(np.mean(d_.min(1) < 2.5 * R)); r_ = float(np.mean(d_.min(0) < 2.5 * R))
+                    p_ = float(np.mean(d_.min(1) < 2.5 * R))
+                    r_ = float(np.mean(d_.min(0) < 2.5 * R))
                     f1s.append(2 * p_ * r_ / max(p_ + r_, 1e-9))
                 if f1s and np.median(f1s) >= 0.5:
                     ok[i] = True
@@ -736,16 +790,23 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
             # ends off the new step are removed.
             spp = float(np.median(np.diff(prow)))
             # (only with a wide pulse step: half of it is still a plausible row step)
-            mids = [p for p in peaks if prow.min() < p < prow.max()
-                    and 0.35 * spp <= np.min(np.abs(prow - p)) <= 0.65 * spp] if spp >= 40 * R else []
+            mids = (
+                [
+                    p
+                    for p in peaks
+                    if prow.min() < p < prow.max() and 0.35 * spp <= np.min(np.abs(prow - p)) <= 0.65 * spp
+                ]
+                if spp >= 40 * R
+                else []
+            )
             if mids:
                 prow = np.sort(np.concatenate([prow, np.array(mids, float)]))
                 sp2 = float(np.median(np.diff(prow)))
-                while len(prow) > 2 and prow[-1] - prow[-2] > 1.5 * sp2 and \
-                        np.min(np.abs(peaks - prow[-1])) > 0.3 * sp2:
+                while (
+                    len(prow) > 2 and prow[-1] - prow[-2] > 1.5 * sp2 and np.min(np.abs(peaks - prow[-1])) > 0.3 * sp2
+                ):
                     prow = prow[:-1]
-                while len(prow) > 2 and prow[1] - prow[0] > 1.5 * sp2 and \
-                        np.min(np.abs(peaks - prow[0])) > 0.3 * sp2:
+                while len(prow) > 2 and prow[1] - prow[0] > 1.5 * sp2 and np.min(np.abs(peaks - prow[0])) > 0.3 * sp2:
                     prow = prow[1:]
         if prow is not None:
             spp = float(np.median(np.diff(prow)))
@@ -767,8 +828,12 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
                 # level). The row is the trace: a projection line within a third of the step
                 # takes the pulse's place
                 pk_ = np.asarray(peaks, float)
-                prow = np.array([float(pk_[np.argmin(np.abs(pk_ - q))]) if np.min(np.abs(pk_ - q)) <= 0.35 * spp
-                                 else float(q) for q in prow])
+                prow = np.array(
+                    [
+                        float(pk_[np.argmin(np.abs(pk_ - q))]) if np.min(np.abs(pk_ - q)) <= 0.35 * spp else float(q)
+                        for q in prow
+                    ]
+                )
             peaks = np.sort(np.concatenate([prow, np.array(extra, float)])).astype(int)
     ys = np.nonzero(pap.any(1))[0]
     if len(ys):  # sheet borders / frame are not trace rows
@@ -778,8 +843,11 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
             # complexes (the border is straight, without QRS)
             sp_ = float(np.median(np.diff(peaks))) if len(peaks) > 2 else 40 * R
             for i in np.nonzero(near)[0]:
-                if peaks[i] > ys[0] + 1.5 * R and peaks[i] < ys[-1] - 1.5 * R and \
-                        len(_beat_xs(Bb, peaks[i], 0.45 * sp_, R)) >= 3:
+                if (
+                    peaks[i] > ys[0] + 1.5 * R
+                    and peaks[i] < ys[-1] - 1.5 * R
+                    and len(_beat_xs(Bb, peaks[i], 0.45 * sp_, R)) >= 3
+                ):
                     near[i] = False
             peaks = peaks[~near]
     spacing = float(np.median(np.diff(peaks))) if len(peaks) > 1 else 40 * R
@@ -798,8 +866,15 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
         if p_ is None and e and _PULSE_RETRY[0]:
             # light, broken vertical pulse edges (screen photo, thin trace): close larger
             # vertical breaks
-            p_ = detect_pulse(B, y, half, min(e[0], xs_med) if xs_med is not None else e[0], R,
-                              up=max(half, min(0.95 * up_sp, 25 * R)), close_mm=2.5)
+            p_ = detect_pulse(
+                B,
+                y,
+                half,
+                min(e[0], xs_med) if xs_med is not None else e[0],
+                R,
+                up=max(half, min(0.95 * up_sp, 25 * R)),
+                close_mm=2.5,
+            )
             # on the second attempt only the simple rectangle: the wide closing may join the
             # pulse to the start of the trace and create a "step" (false split gain)
             if p_ is not None and (p_.get("step") or p_.get("half")):
@@ -813,9 +888,16 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
     if first:
         h0 = float(np.median([p["foot"] - p["top"] for p in first]))
         x0_ = float(np.median([p["x_start"] for p in first]))
-        pulses = [None if (p is not None and p.get("retry") and
-                           (abs((p["foot"] - p["top"]) - h0) > 0.2 * h0 or abs(p["x_start"] - x0_) > 3 * R))
-                  else p for p in pulses]
+        pulses = [
+            None
+            if (
+                p is not None
+                and p.get("retry")
+                and (abs((p["foot"] - p["top"]) - h0) > 0.2 * h0 or abs(p["x_start"] - x0_) > 3 * R)
+            )
+            else p
+            for p in pulses
+        ]
     else:
         rt = [p for p in pulses if p is not None]
         # second attempt only: at least two are needed, with the same height and column
@@ -823,7 +905,8 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
         # and on at least half the rows: the pulse is printed on all of them; two "pulses" in
         # six rows are QRS joined by the wide closing
         if len(rt) >= max(2, int(np.ceil(0.5 * len(pulses)))):
-            hs = np.array([p["foot"] - p["top"] for p in rt]); xs_ = np.array([p["x_start"] for p in rt])
+            hs = np.array([p["foot"] - p["top"] for p in rt])
+            xs_ = np.array([p["x_start"] for p in rt])
             ok_ = np.ptp(hs) <= 0.2 * np.median(hs) and np.ptp(xs_) <= 3 * R
         if not ok_:
             pulses = [None] * len(pulses)
@@ -841,8 +924,10 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
             # strip may carry its own gain
             hs_ = [p["foot"] - p["top"] for p, h in zip(pulses, has) if h]
             h0_ = float(np.median(hs_))
-            has = [h and (not p.get("half") or abs((p["foot"] - p["top"]) - h0_) <= 0.15 * h0_)
-                   for p, h in zip(pulses, has)]
+            has = [
+                h and (not p.get("half") or abs((p["foot"] - p["top"]) - h0_) <= 0.15 * h0_)
+                for p, h in zip(pulses, has)
+            ]
     if sum(has) >= 2 and len(peaks) > sum(has) and len(peaks) >= 3:
         exc = [_excursions(B, int(y), half, R) for y in peaks]
         ref = float(np.median([x for x, h in zip(exc, has) if h]))
@@ -878,7 +963,8 @@ def _rows_pulses(B, pap, R, rows_hint=None, ext_hint=None):
         prot = [p is not None for p in pulses]
         okp = [p for p in pulses if p is not None]
         if PULSE_CONSENSUS[0] and len(okp) >= 3:
-            hs = np.array([p["foot"] - p["top"] for p in okp]); ws = np.array([p["x_end"] - p["x_start"] for p in okp])
+            hs = np.array([p["foot"] - p["top"] for p in okp])
+            ws = np.array([p["x_end"] - p["x_start"] for p in okp])
             h0, w0 = float(np.median(hs)), float(np.median(ws))
             agree = [abs(h - h0) <= 0.15 * h0 and abs(w - w0) <= 1.5 * R for h, w in zip(hs, ws)]
             if sum(agree) >= 2:
@@ -900,9 +986,9 @@ TL_COVER = [True]
 PULSE_ROWS_SNAP = [True]
 TRACK_BASE_TRACE = [True]
 LABEL_GAPS = [True]
-ROW_CONF = [0.3]     # row network: minimum peak probability for a column to count
+ROW_CONF = [0.3]  # row network: minimum peak probability for a column to count
 ROW_FUSE_PX = [3.0]  # row network, fuse mode: classical/network disagreement that hands the column over
-HYB_W_LIMB = [1.0]   # weight of the limb closure in the hybrid reading score (PhysioNet 135, 16/11)
+HYB_W_LIMB = [1.0]  # weight of the limb closure in the hybrid reading score (PhysioNet 135, 16/11)
 GAP_ROBUST_LR = [True]
 HALF_ALONE = [True]
 # a gain other than 10 mm/mV read on a single row needs a pulse within 10% of the standard value
@@ -945,8 +1031,8 @@ def _extend_ext_on_d(B, rows, ext, pulses, half, R, text_mask=None, gap_mm=12.0,
         if not e or pulses[i] is not None or e[0] < 2 * R:
             continue
         a_, b_ = max(0, int(y - half)), min(H, int(y + half))
-        band = B[a_:b_, :int(e[0])]
-        tm = text_mask[a_:b_, :int(e[0])] if text_mask is not None and text_mask.shape == B.shape else None
+        band = B[a_:b_, : int(e[0])]
+        tm = text_mask[a_:b_, : int(e[0])] if text_mask is not None and text_mask.shape == B.shape else None
         has = band.any(0)
         if not has.any():
             continue
@@ -997,14 +1083,14 @@ def _t_after_qrs(Bc, pk, ext, R):
         idx = np.arange(band.shape[0])[:, None]
         cnt = band.sum(0)
         cen = np.where(cnt > 0, (band * idx).sum(0) / np.maximum(cnt, 1), np.nan)
-        base = np.nanmedian(cen[e[0]:e[1]]) if np.isfinite(cen[e[0]:e[1]]).any() else np.nan
+        base = np.nanmedian(cen[e[0] : e[1]]) if np.isfinite(cen[e[0] : e[1]]).any() else np.nan
         if not np.isfinite(base):
             continue
         dev = np.abs(cen - base)
         for xb in _beat_xs(Bc, y, half_, R, e):
             xb = int(xb)
-            aft = dev[xb + int(6 * R):xb + int(10 * R)]
-            bef = dev[max(0, xb - int(10 * R)):max(0, xb - int(6 * R))]
+            aft = dev[xb + int(6 * R) : xb + int(10 * R)]
+            bef = dev[max(0, xb - int(10 * R)) : max(0, xb - int(6 * R))]
             if len(aft) and len(bef) and np.isfinite(aft).mean() > 0.5 and np.isfinite(bef).mean() > 0.5:
                 da, db = np.nanmean(aft), np.nanmean(bef)
                 if max(da, db) > 0.3 * R:
@@ -1012,7 +1098,6 @@ def _t_after_qrs(Bc, pk, ext, R):
     if len(votes) < 6:
         return 0.0
     return float(np.mean(votes))
-
 
 
 def _landscape(pap, ratio=1.15):
@@ -1046,6 +1131,7 @@ def _orient(arrs, R):
         if a.dtype == bool:
             return cv2.rotate(a.astype(np.uint8), c) > 0
         return cv2.rotate(np.ascontiguousarray(a), c)
+
     return _orient_decide(arrs, R, rect, pap, cands, scores, hard, best, rot)
 
 
@@ -1060,8 +1146,11 @@ def _orient_evidence(B, pap, R):
         Bc = cv2.dilate(Bx.astype(np.uint8), np.ones((k, k), np.uint8))
         n, lab, st, _ = cv2.connectedComponentsWithStats(Bc, connectivity=8)
         w, h = st[1:, cv2.CC_STAT_WIDTH], st[1:, cv2.CC_STAT_HEIGHT]
-        return (w[(w >= 50 * R) & (w > 1.5 * h) & (h >= th_)].sum(),
-                h[(h >= 50 * R) & (h > 1.5 * w) & (w >= th_)].sum())
+        return (
+            w[(w >= 50 * R) & (w > 1.5 * h) & (h >= th_)].sum(),
+            h[(h >= 50 * R) & (h > 1.5 * w) & (w >= th_)].sum(),
+        )
+
     sh, sv = _hv(B, 0)
     vert = sv > sh
     if vert and ORIENT_WIGGLE[0]:
@@ -1070,6 +1159,7 @@ def _orient_evidence(B, pap, R):
         # next to a broken trace do not turn the page. (Only checked when the raw count already
         # says "vertical": the grid cleanup also cuts flat baselines that sit on grid lines)
         from .extract import GRID_SEGS, clean_grid_segments
+
         B0 = clean_grid_segments(B, R) if GRID_SEGS[0] else B
         sh2, sv2 = _hv(B0, 4 * R)
         vert = sv2 > sh2 and sv2 >= 150 * R
@@ -1095,7 +1185,7 @@ def _orient_evidence(B, pap, R):
         # readable asymmetric labels (aVR, V1...): I/II/III look the same upside down
         n_ = 0
         tm = text_like_mask(Bc, R)
-        for (x0, y0, x1, y1) in find_words(tm, R):
+        for x0, y0, x1, y1 in find_words(tm, R):
             d = read_label(tm[y0:y1, x0:x1])
             if d:
                 k_ = max(d, key=d.get)
@@ -1140,6 +1230,7 @@ def _orient_decide(arrs, R, rect, pap, cands, scores, hard, best, rot):
         # the classical choice only when it is clearly surer (1.5x the score of that rotation):
         # on a page turned 90 degrees it also finds rows (grid and QRS lines), shorter ones
         from .pagemodel import orientation_score
+
         allc = [None, cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_180, cv2.ROTATE_90_COUNTERCLOCKWISE]
         sc_ = [orientation_score(rot(rect, c), R, NET_ORIENT[0]) for c in allc]
         nb = int(np.argmax(sc_))
@@ -1148,7 +1239,8 @@ def _orient_decide(arrs, R, rect, pap, cands, scores, hard, best, rot):
             # the network turns a page read upright only with three times the score, and never
             # by 90 degrees a sheet that lies landscape
             prior_ok = sc_[nb] >= 3.0 * max(sc_[0], 1e-6) and not (
-                allc[nb] in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE) and _landscape(pap))
+                allc[nb] in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE) and _landscape(pap)
+            )
         if prior_ok and allc[nb] != best and sc_[nb] >= NET_ORIENT_MARGIN[0] * max(sc_[allc.index(best)], 1e-6):
             best = allc[nb]
             _orient.weak = False
@@ -1160,8 +1252,8 @@ ORIENT_WIGGLE = [True]
 # prior for the picture as taken: a landscape sheet stays landscape and upright unless the
 # evidence is clear (PM-ECG-ID, never rotated: 183 of 6,199 pages turned, 0.9 dB vs 10.8)
 ORIENT_PRIOR = [False]
-ORIENT_FORCE = [None]   # "keep" / "flip": fixes the 0 vs 180 degree choice (internal use)
-NET_ORIENT = [""]       # page-structure ONNX used for the orientation (set from Config.page_model)
+ORIENT_FORCE = [None]  # "keep" / "flip": fixes the 0 vs 180 degree choice (internal use)
+NET_ORIENT = [""]  # page-structure ONNX used for the orientation (set from Config.page_model)
 NET_ORIENT_MARGIN = [1.5]
 
 
@@ -1211,13 +1303,15 @@ def _edge_rows(D, B, rows, ext, pulses, half, lev, R, rad=0.0, return_weak=False
     weak = []
     xl, xe = [], []
     for y, e, p in zip(rows, ext, pulses):
-        xl.append(np.nan); xe.append(np.nan); weak.append(np.nan)
+        xl.append(np.nan)
+        xe.append(np.nan)
+        weak.append(np.nan)
         if not e:
             continue
         a_, b_ = max(0, int(y - half)), min(H, int(y + half))
         # right
         x1 = max(0, e[1] - 12)
-        blk = D[a_:b_, x1:min(W, e[1] + 4)]
+        blk = D[a_:b_, x1 : min(W, e[1] + 4)]
         if blk.size:
             prof = blk.max(0)
             idx = np.nonzero(prof >= lev)[0]
@@ -1227,9 +1321,9 @@ def _edge_rows(D, B, rows, ext, pulses, half, lev, R, rad=0.0, return_weak=False
         # left: after the gap following the pulse; without a pulse, the first ink of the row
         if p is not None:
             x_s = p["x_end"]
-            prof = D[a_:b_, x_s:min(W, x_s + int(6 * R))].max(0)
+            prof = D[a_:b_, x_s : min(W, x_s + int(6 * R))].max(0)
             below = np.nonzero((prof < lev) & (np.r_[prof[1:], 0] < lev))[0]
-            after = np.nonzero(prof[below[0]:] >= lev)[0] if len(below) and below[0] <= 4 * R else []
+            after = np.nonzero(prof[below[0] :] >= lev)[0] if len(below) and below[0] <= 4 * R else []
             if not len(after):
                 # trace stuck to the pulse (no gap): t = 0 probably on the pulse's falling edge,
                 # a WEAK anchor (in other formats the pulse has a flat tail before the trace and
@@ -1239,7 +1333,7 @@ def _edge_rows(D, B, rows, ext, pulses, half, lev, R, rad=0.0, return_weak=False
             k_ = below[0] + after[0]
         else:
             x_s = max(0, e[0] - 6)
-            prof = D[a_:b_, x_s:min(W, e[0] + 12)].max(0)
+            prof = D[a_:b_, x_s : min(W, e[0] + 12)].max(0)
             idx = np.nonzero(prof >= lev)[0]
             if not len(idx) or idx[0] == 0:
                 continue
@@ -1254,6 +1348,7 @@ def _beats(trace, x_off, R):
     """Positions (x, px) of the QRS complexes: peaks of the smoothed absolute derivative (~80 ms)."""
     from scipy.ndimage import uniform_filter1d
     from scipy.signal import find_peaks
+
     t = np.asarray(trace, float)
     ok = ~np.isnan(t)
     if ok.sum() < 50:
@@ -1280,7 +1375,8 @@ def _register_rows(beats, R, width_px, tol_mm=2.5, min_shift_px=4.0, rows=None):
     Only corrects when the predicted shift exceeds min_shift_px (otherwise identity: the QRS
     phase bias between leads would be larger than the correction)."""
     n = len(beats)
-    a = np.zeros(n); b = np.ones(n)
+    a = np.zeros(n)
+    b = np.ones(n)
     nonempty = [bb for bb in beats if len(bb)]
     if n < 2 or not nonempty:
         return a, b
@@ -1292,7 +1388,8 @@ def _register_rows(beats, R, width_px, tol_mm=2.5, min_shift_px=4.0, rows=None):
         if v - cur[-1] <= tol_mm * R:
             cur.append(v)
         else:
-            groups.append(cur); cur = [v]
+            groups.append(cur)
+            cur = [v]
     groups.append(cur)
     refs = np.array([np.median(g) for g in groups if len(g) >= max(2, n // 2)])
     if len(refs) < 2:
@@ -1331,7 +1428,8 @@ def _register_rows(beats, R, width_px, tol_mm=2.5, min_shift_px=4.0, rows=None):
         A = np.stack([np.ones(valid.sum()), y[valid]], 1)
         ca = np.linalg.lstsq(A, a[valid], rcond=None)[0]
         cb = np.linalg.lstsq(A, b[valid], rcond=None)[0]
-        a = ca[0] + ca[1] * y; b = cb[0] + cb[1] * y
+        a = ca[0] + ca[1] * y
+        b = cb[0] + cb[1] * y
     shift = np.maximum(np.abs(a + (b - 1) * lo), np.abs(a + (b - 1) * hi))
     if shift.max() < min_shift_px:
         return np.zeros(n), np.ones(n)
@@ -1364,11 +1462,13 @@ def _estimate_speed(B, D, rows, R, x_left, width_px, return_scores=False):
     q = _row_quick_trace(B, D, rows, R, max(0, int(x_left)), width_px)
     widths, rrs = [], []
     from scipy.ndimage import uniform_filter1d
+
     for t in q:
         ok = ~np.isnan(t)
         if ok.sum() < 100:
             continue
-        x = np.arange(len(t)); t = np.interp(x, x[ok], t[ok])
+        x = np.arange(len(t))
+        t = np.interp(x, x[ok], t[ok])
         g = np.abs(np.gradient(t))
         a = uniform_filter1d(g, max(3, int(1.5 * R)))
         b = _beats(t, 0, R)
@@ -1376,7 +1476,10 @@ def _estimate_speed(B, D, rows, R, x_left, width_px, return_scores=False):
             rrs += list(np.diff(b) / R)
         thr = 0.5 * np.percentile(g, 99.5)
         act = a > 0.25 * a.max()
-        s_, e_ = np.nonzero(np.diff(np.r_[0, act.astype(int), 0]) == 1)[0], np.nonzero(np.diff(np.r_[0, act.astype(int), 0]) == -1)[0]
+        s_, e_ = (
+            np.nonzero(np.diff(np.r_[0, act.astype(int), 0]) == 1)[0],
+            np.nonzero(np.diff(np.r_[0, act.astype(int), 0]) == -1)[0],
+        )
         for i0, i1 in zip(s_, e_):
             if g[i0:i1].max() > thr:
                 widths.append((i1 - i0) / R)
@@ -1387,10 +1490,10 @@ def _estimate_speed(B, D, rows, R, x_left, width_px, return_scores=False):
     sc = {}
     for v in (12.5, 25.0, 50.0):
         qrs_ms = wq / v * 1000
-        s_ = -((np.log(qrs_ms / 100.0)) / 0.35) ** 2
+        s_ = -(((np.log(qrs_ms / 100.0)) / 0.35) ** 2)
         if rr:
             hr = 60.0 / (rr / v)
-            s_ += -((np.log(hr / 75.0)) / 0.4) ** 2
+            s_ += -(((np.log(hr / 75.0)) / 0.4) ** 2)
         sc[v] = s_
     # 25 mm/s is the overwhelming default: 50 only with clear evidence
     v = 50.0 if sc[50.0] - sc[25.0] > 1.0 else 25.0
@@ -1402,8 +1505,7 @@ def _vote_x0(xl, xe, rad, span_px, R, weak=()):
     With edges on both sides, the mean cancels the bias of the trace end.
     weak: weak anchors (end of the pulse's falling edge) vote on the group choice, but only
     give the value when the group has no real edge (they have a ~0.1 mm bias)."""
-    c = [(v + rad, "L") for v in xl] + [(v - rad - span_px, "R") for v in xe] + \
-        [(v + rad, "W") for v in weak]
+    c = [(v + rad, "L") for v in xl] + [(v - rad - span_px, "R") for v in xe] + [(v + rad, "W") for v in weak]
     if weak:
         # with pulses, the trace starts at the end of the pulse or a few mm after: a row end
         # that puts the origin 8 mm beyond (or before the pulse) joined something else
@@ -1415,11 +1517,16 @@ def _vote_x0(xl, xe, rad, span_px, R, weak=()):
     vals = np.array([v for v, _ in c])
     # tie: the start wins (left edge or end of pulse); the row end may have an end-of-trace
     # mark or a leftover column
-    sup = [(np.abs(vals - v) < 0.8 * R).sum() + 0.1 * len({t for (u, t) in c if abs(u - v) < 0.8 * R})
-           + (0.05 if t0 != "R" else 0.0) for v, (_, t0) in zip(vals, c)]
+    sup = [
+        (np.abs(vals - v) < 0.8 * R).sum()
+        + 0.1 * len({t for (u, t) in c if abs(u - v) < 0.8 * R})
+        + (0.05 if t0 != "R" else 0.0)
+        for v, (_, t0) in zip(vals, c)
+    ]
     v0 = vals[int(np.argmax(sup))]
     grp = [(v, t) for v, t in c if abs(v - v0) < 0.8 * R]
-    Ls = [v for v, t in grp if t == "L"]; Rs = [v for v, t in grp if t == "R"]
+    Ls = [v for v, t in grp if t == "L"]
+    Rs = [v for v, t in grp if t == "R"]
     Ws = [v for v, t in grp if t == "W"]
     _vote_x0.both_sided = bool(Ls and Rs)
     if Ls and Rs:
@@ -1427,7 +1534,6 @@ def _vote_x0(xl, xe, rad, span_px, R, weak=()):
     if Ls or Rs:
         return float(np.median(Ls or Rs))
     return float(np.median(Ws))
-
 
 
 BASELINE_GUARD = [True]
@@ -1452,6 +1558,7 @@ def _baseline_guard(sig, fs, win_s=0.6, thr_mv=1.5):
     stretches. The drift is measured away from the edges, where the window is truncated and
     the median follows the QRS or an initial jump, which fired the guard on clean ECGs (PhysioNet). Normal stretches are untouched."""
     from scipy.ndimage import median_filter
+
     out = sig.copy()
     k = max(3, int(win_s * fs) | 1)
     for i in range(out.shape[0]):
@@ -1464,16 +1571,18 @@ def _baseline_guard(sig, fs, win_s=0.6, thr_mv=1.5):
                 continue
             x = s_[seg]
             b = median_filter(x, size=k, mode="nearest")
-            bi = b[k // 2:len(b) - k // 2]   # core only: at the edges the median picks up QRS/initial jumps
+            bi = b[k // 2 : len(b) - k // 2]  # core only: at the edges the median picks up QRS/initial jumps
             if len(bi) and np.ptp(bi) > thr_mv:
                 s_[seg] = x - b + np.median(b)
         out[i] = s_.astype(out.dtype)
     return out
 
+
 def _drops_rhythm(lay_c, lay_n):
     """True when layout lay_n is lay_c with fewer rhythm strips: same lead block ("3x4"), fewer
     "+k" rows ("3x4+1" -> "3x4")."""
     import re
+
     if not isinstance(lay_c, str) or not isinstance(lay_n, str):
         return False
     plus = lambda l: int(m.group(1)) if (m := re.search(r"\+(\d)", l)) else 0  # noqa: E731
@@ -1500,6 +1609,7 @@ def _refine_starts(rect, rows, x0_r, model):
     the origin through the beat registration). Offsets beyond 2 px are not trusted."""
     from .inkmodel import _session
     from .startmodel import crop
+
     sess = _session(model)
     crops = [crop(rect, float(x0_r[r]), float(y)) for r, y in enumerate(rows) if np.isfinite(x0_r[r])]
     if not crops:
@@ -1520,13 +1630,20 @@ def _selector_prefers_network(path, rc, rn):
     """The fitted choice (benchmarks/selector/fit.py): logistic regression on the network-minus-
     classical feature differences and a same-layout flag."""
     import json as _json
+
     m = _SELECTORS.get(path)
     if m is None:
         with open(path) as f_:
             m = _SELECTORS[path] = _json.load(f_)
     fc, fn = reading_features(rc), reading_features(rn)
-    x = np.array([float(rc.get("layout") == rn.get("layout")) if n_ == "same_layout"
-                  else float(fn.get(n_, 0.0)) - float(fc.get(n_, 0.0)) for n_ in m["features"]])
+    x = np.array(
+        [
+            float(rc.get("layout") == rn.get("layout"))
+            if n_ == "same_layout"
+            else float(fn.get(n_, 0.0)) - float(fc.get(n_, 0.0))
+            for n_ in m["features"]
+        ]
+    )
     z = (x - np.array(m["mean"])) / np.array(m["std"])
     return bool(z @ np.array(m["coef"]) + m["bias"] > 0)
 
@@ -1539,15 +1656,19 @@ def reading_features(res):
     li = res.get("layout_info") or {}
     parts = li.get("parts") or {}
     sig = np.asarray(res.get("signals"), float) if res.get("signals") is not None else np.zeros((0, 0))
-    f = dict(score=_reading_score(res), quality=float(q.get("score") or 0.0),
-             layout_confidence=float(pg.get("layout_confidence") or 0.0),
-             pulses_ratio=float(pg.get("pulses_ratio") or 0.0),
-             layout_warning=float(bool(pg.get("layout_warning"))),
-             rows_found=float(res.get("rows_found") or 0), pulses_found=float(res.get("pulses_found") or 0),
-             n_layout_rows=float(len(res.get("layout_rows") or [])),
-             coverage=float(np.isfinite(sig).mean()) if sig.size else 0.0,
-             grid_residual_mm=float(res.get("grid_residual_mm") or 0.0),
-             horizontal_scale=float(res.get("horizontal_scale") or 1.0))
+    f = dict(
+        score=_reading_score(res),
+        quality=float(q.get("score") or 0.0),
+        layout_confidence=float(pg.get("layout_confidence") or 0.0),
+        pulses_ratio=float(pg.get("pulses_ratio") or 0.0),
+        layout_warning=float(bool(pg.get("layout_warning"))),
+        rows_found=float(res.get("rows_found") or 0),
+        pulses_found=float(res.get("pulses_found") or 0),
+        n_layout_rows=float(len(res.get("layout_rows") or [])),
+        coverage=float(np.isfinite(sig).mean()) if sig.size else 0.0,
+        grid_residual_mm=float(res.get("grid_residual_mm") or 0.0),
+        horizontal_scale=float(res.get("horizontal_scale") or 1.0),
+    )
     for k_, v_ in parts.items():
         if isinstance(v_, (int, float)) and np.isfinite(v_):
             f[f"part_{k_}"] = float(v_)
@@ -1557,6 +1678,7 @@ def reading_features(res):
 def _row_model_meta(path: str) -> dict:
     """The training metadata saved beside a row network: <model>.json, else meta.json in its folder."""
     import json
+
     for f in (os.path.splitext(path)[0] + ".json", os.path.join(os.path.dirname(path) or ".", "meta.json")):
         if os.path.isfile(f):
             try:
@@ -1568,7 +1690,7 @@ def _row_model_meta(path: str) -> dict:
     return {}
 
 
-def _resolve_row_xup(cfg: "Config") -> "Config":
+def _resolve_row_xup(cfg: Config) -> Config:
     """row_xup 0 = the row network's own horizontal scale (its metadata), 1 without a model or metadata."""
     if cfg.row_xup > 0:
         return cfg
@@ -1576,9 +1698,7 @@ def _resolve_row_xup(cfg: "Config") -> "Config":
     return dataclasses.replace(cfg, row_xup=max(1, xu))
 
 
-from . import scope as _scope
-
-_PREP_CACHE = _scope.register({})    # rectification, ink map and binarization of the current call
+_PREP_CACHE = _scope.register({})  # rectification, ink map and binarization of the current call
 _ORIENT_CACHE = _scope.register({})  # orientation evidence of the binary maps seen in the current call
 
 
@@ -1611,6 +1731,7 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
         if isinstance(image, (str, bytes)) or hasattr(image, "__fspath__"):
             image = cv2.imread(str(image), cv2.IMREAD_COLOR)
         from .restore import restore as _restore
+
         img_r, ri = _restore(image, cfg.restore)
         changed = bool(ri.get("deconvolved") or ri.get("restored") or ri.get("upscale", 1.0) != 1.0)
         c0 = dataclasses.replace(cfg, restore="")
@@ -1628,6 +1749,7 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
         if isinstance(image, (str, bytes)) or hasattr(image, "__fspath__"):
             image = cv2.imread(str(image), cv2.IMREAD_COLOR)
         from .photonorm import tone_map
+
         image, tm = tone_map(image, cfg.photo_norm_range, cfg.photo_norm_gamma_min, cfg.photo_norm_white_max)
         out = digitize(image, dataclasses.replace(cfg, photo_norm=False), return_debug)
         out["photo_norm"] = tm
@@ -1651,9 +1773,14 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
         sh = None if rh is None else _reading_score(rh)
         use_h = rc is None or (rh is not None and sh > sc + cfg.hybrid_margin)
         out = rh if use_h else rc
-        out["hybrid"] = dict(chosen="model" if use_h else "classical", score_classical=sc, score_model=sh,
-                             layout_classical=None if rc is None else rc.get("layout"),
-                             layout_model=None if rh is None else rh.get("layout"), errors=err)
+        out["hybrid"] = dict(
+            chosen="model" if use_h else "classical",
+            score_classical=sc,
+            score_model=sh,
+            layout_classical=None if rc is None else rc.get("layout"),
+            layout_model=None if rh is None else rh.get("layout"),
+            errors=err,
+        )
         return out
     if cfg.dewarp_model:
         # dense page flattening (photos of bent or crumpled sheets, strong perspective): read the
@@ -1669,6 +1796,7 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
             err.append(f"photo: {type(e).__name__}: {e}")
         try:
             from .dewarp import flatten
+
             flat, seen = flatten(image, cfg.dewarp_model)
             if flat is not None and seen > 0.3:
                 rf = digitize(flat, base, return_debug)
@@ -1680,8 +1808,7 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
         sf = None if rf is None else _reading_score(rf)
         use_f = ro is None or (rf is not None and sf > so + cfg.dewarp_margin)
         out = rf if use_f else ro
-        out["dewarp_select"] = dict(chosen="flattened" if use_f else "photo", score_photo=so, score_flat=sf,
-                                    errors=err)
+        out["dewarp_select"] = dict(chosen="flattened" if use_f else "photo", score_photo=so, score_flat=sf, errors=err)
         return out
     if cfg.page_model and cfg.page_select:
         # the page-structure network and the classical rows are each right where the other
@@ -1713,15 +1840,23 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
         if cfg.page_selector and rc is not None and rn is not None:
             use_n = _selector_prefers_network(cfg.page_selector, rc, rn)
         out = rn if use_n else rc
-        out["page_select"] = dict(chosen="network" if use_n else "classical", score_classical=sc_,
-                                  score_network=sn_, layout_classical=None if rc is None else rc.get("layout"),
-                                  layout_network=None if rn is None else rn.get("layout"), errors=err)
-        if cfg.page_select_keep:   # calibration of the choice (benchmarks/selector): both readings
+        out["page_select"] = dict(
+            chosen="network" if use_n else "classical",
+            score_classical=sc_,
+            score_network=sn_,
+            layout_classical=None if rc is None else rc.get("layout"),
+            layout_network=None if rn is None else rn.get("layout"),
+            errors=err,
+        )
+        if cfg.page_select_keep:  # calibration of the choice (benchmarks/selector): both readings
             out["page_select"]["features_classical"] = None if rc is None else reading_features(rc)
             out["page_select"]["features_network"] = None if rn is None else reading_features(rn)
             other = rc if use_n else rn
-            out["page_select"]["other"] = None if other is None else dict(
-                leads=list(other["leads"]), signals=np.asarray(other["signals"]), layout=other.get("layout"))
+            out["page_select"]["other"] = (
+                None
+                if other is None
+                else dict(leads=list(other["leads"]), signals=np.asarray(other["signals"]), layout=other.get("layout"))
+            )
         return out
     _orient.weak = False
     res = _digitize_once(image, cfg, return_debug)
@@ -1741,15 +1876,20 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
     finally:
         _LAYOUT_ONLY[0] = False
     if alt is None:
-        ORIENT_FORCE[0] = None; _PRE_USE[0] = False; _PRE[0] = None; _orient.weak = False
+        ORIENT_FORCE[0] = None
+        _PRE_USE[0] = False
+        _PRE[0] = None
+        _orient.weak = False
         return res
 
     def sc(r):
         li = r.get("layout_info") or {}
         return float(li.get("score", -np.inf))
+
     def limb(r):
         li = r.get("layout_info") or {}
         return float((li.get("parts") or {}).get("limb", 0.0))
+
     keep, flip = (alt, res) if flipped else (res, alt)
     # the first decision is only changed when the other orientation is clearly better in the
     # layout. Flipping also requires the physics: 12 correctly read leads close Einthoven/
@@ -1759,16 +1899,27 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
         out = keep if (np.isfinite(sc(keep)) and sc(keep) > sc(flip) + ORIENT_MARGIN[0]) else flip
     else:
         # (a weak first flip gets no head start: upright unless upside down is clearly better)
-        out = flip if (np.isfinite(sc(keep)) and sc(flip) > sc(keep) + ORIENT_MARGIN[0]
-                       and limb(flip) >= 0.5 and limb(keep) <= 0.1) else keep
+        out = (
+            flip
+            if (
+                np.isfinite(sc(keep))
+                and sc(flip) > sc(keep) + ORIENT_MARGIN[0]
+                and limb(flip) >= 0.5
+                and limb(keep) <= 0.1
+            )
+            else keep
+        )
     chk = dict(keep=sc(keep), flip=sc(flip))
     try:
         if out is not res:
-            out = _digitize_once(image, cfg, return_debug)   # the other one won: now in full
+            out = _digitize_once(image, cfg, return_debug)  # the other one won: now in full
     except Exception:  # noqa: BLE001
         out = res
     finally:
-        ORIENT_FORCE[0] = None; _PRE_USE[0] = False; _PRE[0] = None; _orient.weak = False
+        ORIENT_FORCE[0] = None
+        _PRE_USE[0] = False
+        _PRE[0] = None
+        _orient.weak = False
     out["orientation_checked"] = chk
     return out
 
@@ -1777,16 +1928,29 @@ ORIENT_MARGIN = [5.0]
 ORIENT_KEEP_DEFAULT = [True]
 
 
-_PRE = [None]            # (cfg, rect, pap, D, B, glev, ginfo) of the last page, before orientation
-_PRE_USE = [False]       # reuse _PRE instead of rectifying and binarizing again
-_LAYOUT_ONLY = [False]   # stop right after choosing the layout (no signal extraction)
+_PRE = [None]  # (cfg, rect, pap, D, B, glev, ginfo) of the last page, before orientation
+_PRE_USE = [False]  # reuse _PRE instead of rectifying and binarizing again
+_LAYOUT_ONLY = [False]  # stop right after choosing the layout (no signal extraction)
 
 
 def _switch_values():
     """Values of the module switches the stages read (part of the per-call cache keys)."""
-    from . import extract as _ex, geometry as _geo, layout_engine as _le
-    return (_ROW_BEAT_RULE[0], _PULSE_RETRY[0], _PULSE_ROWS[0], RIGHT_ANCHOR[0], EXTRAP_CAP[0], PULSE_COL[0],
-            COL_GAP[0], _le.LIMB_LOG[0], _ex.ROW_CHAIN[0], _geo.GRID_MODEL[0])
+    from . import extract as _ex
+    from . import geometry as _geo
+    from . import layout_engine as _le
+
+    return (
+        _ROW_BEAT_RULE[0],
+        _PULSE_RETRY[0],
+        _PULSE_ROWS[0],
+        RIGHT_ANCHOR[0],
+        EXTRAP_CAP[0],
+        PULSE_COL[0],
+        COL_GAP[0],
+        _le.LIMB_LOG[0],
+        _ex.ROW_CHAIN[0],
+        _geo.GRID_MODEL[0],
+    )
 
 
 def _set_switches(cfg):
@@ -1799,11 +1963,14 @@ def _set_switches(cfg):
     PULSE_COL[0] = cfg.pulse_col
     COL_GAP[0] = cfg.col_gap
     from . import layout_engine as _le
+
     _le.LIMB_LOG[0] = cfg.limb_log
     NET_ORIENT[0] = cfg.page_model if cfg.page_model and cfg.page_orient else ""
     from . import extract as _ex
+
     _ex.ROW_CHAIN[0] = cfg.row_chain
     from . import geometry as _geo
+
     _geo.GRID_MODEL[0] = cfg.grid_model
 
 
@@ -1814,8 +1981,24 @@ def _digitize_once(image, cfg: Config | None = None, return_debug: bool = False)
     _set_switches(cfg)
     # the same page with the same preprocessing settings, already read in this call (page_select
     # reads it with and without the page network): reuse its rectification and ink maps
-    pkey = (_image_key(image), cfg.R, cfg.ppmm, cfg.nonrigid, cfg.major_snap, cfg.fine_snap, cfg.paper_crop,
-            cfg.max_side, cfg.prewarp, cfg.grid_model, cfg.ink_model, cfg.ink_mix) if _scope.active() else None
+    pkey = (
+        (
+            _image_key(image),
+            cfg.R,
+            cfg.ppmm,
+            cfg.nonrigid,
+            cfg.major_snap,
+            cfg.fine_snap,
+            cfg.paper_crop,
+            cfg.max_side,
+            cfg.prewarp,
+            cfg.grid_model,
+            cfg.ink_model,
+            cfg.ink_mix,
+        )
+        if _scope.active()
+        else None
+    )
     if pkey is not None and pkey in _PREP_CACHE:
         ppmm_, rect, pap, D, B, glev, ginfo = _PREP_CACHE[pkey]
         cfg = dataclasses.replace(cfg, ppmm=ppmm_)
@@ -1828,6 +2011,7 @@ def _digitize_once(image, cfg: Config | None = None, return_debug: bool = False)
         # small sheet on a wide background (photo from far): crop before downscaling, so the
         # resolution is not spent on the background
         from .geometry import paper_crop
+
         img, _ = paper_crop(img)
     if cfg.max_side and max(img.shape[:2]) > cfg.max_side:
         # huge image (600 dpi render): downscale first; rectification works at R px/mm and an
@@ -1838,14 +2022,15 @@ def _digitize_once(image, cfg: Config | None = None, return_debug: bool = False)
             cfg = dataclasses.replace(cfg, ppmm=cfg.ppmm * f)
     if cfg.prewarp:
         from .geometry import prewarp_quad
+
         img, _ = prewarp_quad(img)
     R = cfg.R
-    rect, pap, ginfo = rectify(img, R, cfg.ppmm, cfg.nonrigid, major_snap=cfg.major_snap,
-                               fine_snap=cfg.fine_snap)
+    rect, pap, ginfo = rectify(img, R, cfg.ppmm, cfg.nonrigid, major_snap=cfg.major_snap, fine_snap=cfg.fine_snap)
     D, glev = ink_map(rect, pap, R, return_grid_level=True)
     if cfg.ink_model:
         # hybrid mode: the network says where the trace ink is; everything else stays classical
         from .inkmodel import predict
+
         Pn = predict(rect, cfg.ink_model)
         Pn[pap == 0] = 0.0
         D = Pn if cfg.ink_mix >= 1.0 else (cfg.ink_mix * Pn + (1 - cfg.ink_mix) * D).astype(np.float32)
@@ -1860,9 +2045,11 @@ def _digitize_once(image, cfg: Config | None = None, return_debug: bool = False)
 def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     """From the rectified and binarized image on (everything that depends on orientation)."""
     R = cfg.R
-    rect, pap, D, B = rect.copy(), pap.copy(), D.copy(), B.copy()   # _PRE stays intact
+    rect, pap, D, B = rect.copy(), pap.copy(), D.copy(), B.copy()  # _PRE stays intact
     (rect, pap, D, B), rot = _orient([rect, pap, D, B], R)
-    from .colalign import col_align, ENABLED as _CA
+    from .colalign import ENABLED as _CA
+    from .colalign import col_align
+
     _CA[0] = cfg.col_align
     rect, pap, D, B, col_info = col_align(rect, pap, D, B, R)
     # column structure found by col_align with stacked rows: the (realigned) rows and the
@@ -1878,6 +2065,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         # The rows replace the projection rows; everything after (extents, pulses, layout
         # hypotheses, tracking) stays classical
         from .pagemodel import page_structure
+
         try:
             prow, pcols = page_structure(rect, R, cfg.page_model, B)
         except Exception:  # noqa: BLE001
@@ -1913,6 +2101,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             # floor ended up above the trace itself. Redo the grid level excluding ink relative to
             # the trace contrast, and try again
             from . import extract as _ex2
+
             old_ = _ex2.GLEV_RELATIVE[0]
             _ex2.GLEV_RELATIVE[0] = True
             try:
@@ -1959,6 +2148,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     pcol = None
     if PULSE_COL[0] and all(p is None for p in pulses_all):
         from .extract import pulse_column
+
         pcol = pulse_column(B, R)
         # only the column left of the trace (it is the one that spoils the time origin); pulses
         # at the end of the row (GE) stay for the gain through the mirrored search
@@ -1967,11 +2157,16 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             pcol = None
         # a pulse printed apart sits before the trace; with the rows already running well to
         # its left, the "column" is the first QRS, simultaneous in rows packed 3-8 mm apart
-        if PULSE_COL_LEFT[0] and pcol is not None and ex_ and \
-                float(np.median([e[0] for e in ex_])) < pcol["x_start"] - 5 * R:
+        if (
+            PULSE_COL_LEFT[0]
+            and pcol is not None
+            and ex_
+            and float(np.median([e[0] for e in ex_])) < pcol["x_start"] - 5 * R
+        ):
             pcol = None
         if pcol is not None:
-            B = B.copy(); D = D.copy()
+            B = B.copy()
+            D = D.copy()
             xa_, xb_ = max(0, int(pcol["x_start"] - 1 * R)), int(pcol["x_end"] + 1 * R)
             h_ = pcol["height"]
             for f_ in pcol["feet"]:
@@ -1980,8 +2175,8 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
                 B[ya_:yb_, xa_:xb_] = False
                 D[ya_:yb_, xa_:xb_] = 0
                 ya_, yb_ = max(0, int(f_ - 1.5 * R)), int(f_ + 3 * R)
-                B[ya_:yb_, xa_:int(xb_ + 3 * R)] = False
-                D[ya_:yb_, xa_:int(xb_ + 3 * R)] = 0
+                B[ya_:yb_, xa_ : int(xb_ + 3 * R)] = False
+                D[ya_:yb_, xa_ : int(xb_ + 3 * R)] = 0
             ext = [row_extent(B, y, half, R) for y in rows]
     # common gap between columns: every row without ink in the same x range, at positions that
     # split the trace into equal columns. Time is continuous from one column to the next, so
@@ -2011,8 +2206,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         if e:
             up_sp = (y - rows[i_ - 1]) if i_ > 0 else spacing
             try:
-                rpulses[i_] = detect_pulse(Bf, y, half, W - 1 - e[1], R,
-                                           up=max(half, min(0.95 * up_sp, 25 * R)))
+                rpulses[i_] = detect_pulse(Bf, y, half, W - 1 - e[1], R, up=max(half, min(0.95 * up_sp, 25 * R)))
             except Exception:
                 rpulses[i_] = None
 
@@ -2022,12 +2216,12 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         if not e:
             continue
         mid = (e[0] + e[1]) // 2
-        sub = B[max(0, int(y - half)):int(y + half), max(0, mid - int(20 * R)):mid + int(20 * R)]
+        sub = B[max(0, int(y - half)) : int(y + half), max(0, mid - int(20 * R)) : mid + int(20 * R)]
         for j in range(0, sub.shape[1], 3):
             d = np.diff(np.concatenate([[0], sub[:, j].astype(np.int8), [0]]))
             lw_guess += list(np.nonzero(d == -1)[0] - np.nonzero(d == 1)[0])
     lw0 = float(np.percentile(lw_guess, 30)) if lw_guess else 3.0
-    band_vals = np.concatenate([D[max(0, int(y - half)):int(y + half)].ravel() for y in rows])
+    band_vals = np.concatenate([D[max(0, int(y - half)) : int(y + half)].ravel() for y in rows])
     lev0 = 0.5 * float(np.percentile(band_vals[band_vals > 0.1], 90)) if (band_vals > 0.1).any() else 0.35
 
     _edge_rows.text_mask = text_like_mask(B, R)
@@ -2051,12 +2245,14 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     speed_src = "config"
     if speed is None:
         from .ocr import read_speed
+
         sp_ocr, sp_sc = read_speed(_edge_rows.text_mask, R)
         v_phys, sc_phys = _estimate_speed(B, D, rows, R, left, right - left, return_scores=True)
         # the text wins, unless the physiology strongly contradicts it (a weak reading of a
         # degraded "25mm/s" becomes "12.5" or "50": a 50 ms QRS / 30 bpm HR give it away)
         ok_txt = sp_ocr is not None and (
-            sp_sc >= 0.7 or not sc_phys or sc_phys.get(sp_ocr, -np.inf) >= max(sc_phys.values()) - 2.0)
+            sp_sc >= 0.7 or not sc_phys or sc_phys.get(sp_ocr, -np.inf) >= max(sc_phys.values()) - 2.0
+        )
         # 25 mm/s is the overwhelming default; "50" read on a photo (a blurred "25") only counts
         # if the physiology (QRS/RR) does not prefer 25
         if ok_txt and sp_ocr != 25.0 and sc_phys and sc_phys.get(25.0, -np.inf) > sc_phys.get(sp_ocr, -np.inf) + 0.5:
@@ -2126,8 +2322,20 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     N = int(round(duration * cfg.fs))
     span_px = (N - 1) / cfg.fs * speed * R
     if os.environ.get("ECGDIG_DBG_SPEED"):
-        print("SPEED", dict(left=left, right=right, R=R, span_mm=span_mm, speed=speed, src=speed_src,
-                            dur=duration, xl=list(np.round(xlr0)), xr=list(np.round(xer0))))
+        print(
+            "SPEED",
+            dict(
+                left=left,
+                right=right,
+                R=R,
+                span_mm=span_mm,
+                speed=speed,
+                src=speed_src,
+                dur=duration,
+                xl=list(np.round(xlr0)),
+                xr=list(np.round(xer0)),
+            ),
+        )
 
     # ------------------------------------------------------- time origin
     xl, xe, wk_ = _origin_cands(D, B, rows, ext, pulses, half, lev0, R, lw0 / 2)
@@ -2138,17 +2346,24 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     xq0 = max(0, int(x0 - 2 * R))
     qfull = _row_quick_trace(B, D, rows, R, xq0, span_px + 4 * R, full=True)
     qtr = [float(y) - q["cen"] for y, q in zip(rows, qfull)]
-    reg = _register_rows([_beats(t, xq0, R) for t in qtr], R, span_px, rows=rows,
-                         min_shift_px=cfg.reg_min_shift_mm * R * max(1.0, speed / 25.0))
+    reg = _register_rows(
+        [_beats(t, xq0, R) for t in qtr],
+        R,
+        span_px,
+        rows=rows,
+        min_shift_px=cfg.reg_min_shift_mm * R * max(1.0, speed / 25.0),
+    )
     xlr, _, wkr = _edge_rows(D, B, rows, ext, pulses, half, lev0, R, lw0 / 2, return_weak=True)
-    x0_r, sc_r = _row_time_maps(rows, xlr, lw0 / 2, x0, R, reg, weak=wkr,
-                                both_sided=getattr(_vote_x0, "both_sided", True))
+    x0_r, sc_r = _row_time_maps(
+        rows, xlr, lw0 / 2, x0, R, reg, weak=wkr, both_sided=getattr(_vote_x0, "both_sided", True)
+    )
 
     # ------------------------------------- gains per row (1 or 2 levels) and baseline
     def _snap(g):
         # gains are always standardized; a photo in perspective shortens the pulse by up to ~20%
         gg = min((2.5, 5.0, 10.0, 20.0, 40.0), key=lambda v: abs(np.log(g / v)))
         return gg if abs(g - gg) / gg < 0.22 else float(g)
+
     std_g = (2.5, 5.0, 10.0, 20.0, 40.0)
 
     def _std_ok(g, tol=0.22):
@@ -2160,6 +2375,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         g1_ = (p["foot"] + 0.5 - (p["top"] - 0.5) - lw0) / R
         g2_ = (p["foot"] + 0.5 - (p["top2"] - 0.5) - lw0) / R if p.get("step") else None
         return g1_, g2_
+
     lv1, lv2, src = [], [], []
     for p, rp in zip(pulses, rpulses):
         a1, a2 = _lv(p)
@@ -2168,9 +2384,13 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             b1 = None
         # the left pulse counts if it gives a standard gain; otherwise try the right one
         if _std_ok(a1) or not _std_ok(b1):
-            lv1.append(a1); lv2.append(a2); src.append("L" if a1 is not None else None)
+            lv1.append(a1)
+            lv2.append(a2)
+            src.append("L" if a1 is not None else None)
         else:
-            lv1.append(b1); lv2.append(None); src.append("R")  # split gain only from the left pulse
+            lv1.append(b1)
+            lv2.append(None)
+            src.append("R")  # split gain only from the left pulse
     # Page consensus: gains are standardized (2.5/5/10/20/40 mm/mV). A deformed pulse, cut at
     # the border or stuck to the trace gives 3.7 or 7 mm/mV; that level does not count and the
     # row inherits the most voted standard gain among the reliable rows (or 10, if none is).
@@ -2179,34 +2399,52 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     if RPULSE_RARE[0]:
         for r_, g in enumerate(lv1):
             if g is not None and src[r_] == "R" and _std_ok(g) and _snap(g) in (2.5, 40.0):
-                lv1[r_] = None; lv2[r_] = None; src[r_] = None
+                lv1[r_] = None
+                lv2[r_] = None
+                src[r_] = None
     if HALF_ALONE[0]:
         # a half pulse (only the plateau and the falling edge) is weak evidence: a deep S wave
         # after a flat baseline looks the same. Away from the 10 mm/mV default it needs
         # two other rows that agree
         sn = [_snap(g) if _std_ok(g) else None for g in lv1]
         for r_, p in enumerate(pulses):
-            if p is not None and p.get("half") and src[r_] == "L" and sn[r_] is not None and sn[r_] != 10.0 \
-                    and sum(1 for k, v in enumerate(sn) if v == sn[r_] and k != r_) < 2:
-                lv1[r_] = None; lv2[r_] = None; src[r_] = None
+            if (
+                p is not None
+                and p.get("half")
+                and src[r_] == "L"
+                and sn[r_] is not None
+                and sn[r_] != 10.0
+                and sum(1 for k, v in enumerate(sn) if v == sn[r_] and k != r_) < 2
+            ):
+                lv1[r_] = None
+                lv2[r_] = None
+                src[r_] = None
     reliable = [_snap(g) for g in lv1 if _std_ok(g)]
     if PCOL_GAIN[0] and pcol is None and len(rows) >= 3 and sum(g is not None for g in lv1) <= 1:
         # one row pulse or none on a page of >= 3 rows: pulses printed apart from the trace
         # (feet below the trace's line) are measured as a column, for the gain only
         from .extract import pulse_column
+
         pc2 = pulse_column(B, R)
-        if pc2 is not None and abs(float(np.median(np.diff(pc2["feet"]))) - spacing) <= 0.15 * spacing \
-                and _std_ok((pc2["height"] + 1 - lw0) / R, 0.1):
+        if (
+            pc2 is not None
+            and abs(float(np.median(np.diff(pc2["feet"]))) - spacing) <= 0.15 * spacing
+            and _std_ok((pc2["height"] + 1 - lw0) / R, 0.1)
+        ):
             gpc = _snap((pc2["height"] + 1 - lw0) / R)
             for r_, g in enumerate(lv1):
                 if g is not None and (not _std_ok(g) or _snap(g) != gpc):
-                    lv1[r_] = None; lv2[r_] = None; src[r_] = None
+                    lv1[r_] = None
+                    lv2[r_] = None
+                    src[r_] = None
             reliable = [gpc]
     if LONE_PULSE[0] is not None and len(reliable) == 1 and reliable[0] != 10.0:
         g_ = next(g for g in lv1 if _std_ok(g))
         if abs(g_ - reliable[0]) / reliable[0] >= LONE_PULSE[0]:
             r_ = lv1.index(g_)
-            lv1[r_] = None; lv2[r_] = None; src[r_] = None
+            lv1[r_] = None
+            lv2[r_] = None
+            src[r_] = None
             reliable = []
     if reliable:
         vals, cnts = np.unique(reliable, return_counts=True)
@@ -2214,8 +2452,11 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     else:
         g1def = 10.0  # no reliable pulse: 10 mm/mV is the default of almost every device
         # only when the pulse feet follow the row step (it is the calibration column)
-        pc_ok = pcol is not None and len(rows) > 1 and \
-            abs(float(np.median(np.diff(pcol["feet"]))) - spacing) <= 0.15 * spacing
+        pc_ok = (
+            pcol is not None
+            and len(rows) > 1
+            and abs(float(np.median(np.diff(pcol["feet"]))) - spacing) <= 0.15 * spacing
+        )
         if pc_ok and _std_ok((pcol["height"] + 1 - lw0) / R, 0.1):
             g1def = _snap((pcol["height"] + 1 - lw0) / R)
     gain_flags = []
@@ -2235,20 +2476,21 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     levels = []
     for r_ in range(len(rows)):
         g1 = _snap(lv1[r_]) if lv1[r_] is not None else g1def
-        g2 = _snap(lv2[r_]) if (lv2[r_] is not None and _std_ok(lv2[r_])) else (
-            g2def if pulses[r_] is None else None)
+        g2 = _snap(lv2[r_]) if (lv2[r_] is not None and _std_ok(lv2[r_])) else (g2def if pulses[r_] is None else None)
         if cfg.gain:
             g1, g2 = float(cfg.gain), None
         levels.append((g1, g2))
     # 0 mV comes from the left pulse plateau only if it is reliable
-    pulses_base = [p if (p is not None and src[r_] == "L" and lv1[r_] is not None) else None
-                   for r_, p in enumerate(pulses)]
+    pulses_base = [
+        p if (p is not None and src[r_] == "L" and lv1[r_] is not None) else None for r_, p in enumerate(pulses)
+    ]
     base_q = []
     for r_, (y, p) in enumerate(zip(rows, pulses_base)):
         if p is not None:
             base_q.append(p["top"] - 0.5 + lw0 / 2 + levels[r_][0] * R)
         else:
-            q = qfull[r_]["cen"]; q = q[~np.isnan(q)]
+            q = qfull[r_]["cen"]
+            q = q[~np.isnan(q)]
             if len(q):
                 hist, edges = np.histogram(q, bins=np.arange(q.min() - 1, q.max() + 2, 1.0))
                 hist = cv2.GaussianBlur(hist.astype(np.float32).reshape(-1, 1), (0, 0), 2).ravel()
@@ -2278,8 +2520,14 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         layout_info = ctx.choose()
         # boxes of labels read with confidence: a trace crossing a label (e.g. an R passing over
         # "V4") must not be confused with the letters
-        label_boxes = [w["box"] for w in ctx.words if w["best"] >= 0.5 and not w["single"]
-                       and (w["box"][2] - w["box"][0]) < 15 * R and (w["box"][3] - w["box"][1]) < 8 * R]
+        label_boxes = [
+            w["box"]
+            for w in ctx.words
+            if w["best"] >= 0.5
+            and not w["single"]
+            and (w["box"][2] - w["box"][0]) < 15 * R
+            and (w["box"][3] - w["box"][1]) < 8 * R
+        ]
         if layout_info is None:
             rows_spec = [[f"row{i + 1}"] for i in range(len(rows))]
             layout = "rows"
@@ -2292,12 +2540,15 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         g1, g2 = levels[r_]
         return g2 if (g2 is not None and not is_limb(name) and not name.startswith("row")) else g1
 
-    names = LEADS if all((nm in LEADS or nm == "-aVR") for row in rows_spec for nm in row) else \
-        [nm for row in rows_spec for nm in row]
+    names = (
+        LEADS
+        if all((nm in LEADS or nm == "-aVR") for row in rows_spec for nm in row)
+        else [nm for row in rows_spec for nm in row]
+    )
 
     # ------------------------------------------------------- per-segment extraction
     meas = {l: [] for l in names}  # list of arrays (N) with NaN
-    wts = {l: [] for l in names}   # matching confidence weights
+    wts = {l: [] for l in names}  # matching confidence weights
     # reference ink level of the trace (for the bridge between segments in the Viterbi)
     _bref = None
     if cfg.bridge:
@@ -2306,7 +2557,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
 
     def br_kw(xa_):
         kw_ = dict(D=D, xa=xa_, bridge_ref=_bref, bridge_floor=min(glev, 0.6 * _bref)) if _bref else {}
-        kw_['rigid'] = cfg.rigid_edges
+        kw_["rigid"] = cfg.rigid_edges
         return kw_
 
     traces_dbg = []
@@ -2319,7 +2570,8 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         rectified columns, plus (x, y, conf) at the network's own columns (xup per rectified
         column when the network reads stretched strips)."""
         if r_ not in _row_maps:
-            from .inkmodel import predict_row, decode_columns
+            from .inkmodel import decode_columns, predict_row
+
             xu = max(1, int(cfg.row_xup))
             y0_, P_ = predict_row(rect, yc_, cfg.row_model, xup=xu)
             yh_, ch_ = decode_columns(P_, y0_)
@@ -2329,15 +2581,17 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
                 yl_, cl_ = np.interp(xb_, xh_, yh_), np.interp(xb_, xh_, ch_)
             else:
                 yl_, cl_ = yh_, ch_
-            _row_maps.clear()        # one row at a time (memory)
+            _row_maps.clear()  # one row at a time (memory)
             _row_maps[r_] = (yl_, cl_, xh_, yh_, ch_)
         return _row_maps[r_]
+
     def _row_base(r, y):
         base0 = base_q[r]
         if TRACK_BASE_TRACE[0] and abs(base0 - y) > 2 * R:
             # the pulse gives 0 mV, but the trace may run mm off it (its DC level): the
             # tracker's baseline prior is the trace's own line, or it drifts to the neighbour
-            q_ = qfull[r]["cen"]; q_ = q_[~np.isnan(q_)]
+            q_ = qfull[r]["cen"]
+            q_ = q_[~np.isnan(q_)]
             if len(q_):
                 hist, edges = np.histogram(q_, bins=np.arange(q_.min() - 1, q_.max() + 2, 1.0))
                 hist = cv2.GaussianBlur(hist.astype(np.float32).reshape(-1, 1), (0, 0), 2).ravel()
@@ -2350,11 +2604,17 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         # the row network's strips of all rows at once, in threads (onnxruntime releases the GIL);
         # they land in the per-call cache that _row_signal reads, so the reading is the same
         from concurrent.futures import ThreadPoolExecutor
+
         from .inkmodel import predict_row as _pr
+
         xu_ = max(1, int(cfg.row_xup))
         with ThreadPoolExecutor(min(cfg.threads, len(rows))) as ex_:
-            list(ex_.map(lambda ry: _pr(rect, _row_base(*ry), cfg.row_model, xup=xu_),
-                         [(r, y) for r, (y, spec) in enumerate(zip(rows, rows_spec)) if spec]))
+            list(
+                ex_.map(
+                    lambda ry: _pr(rect, _row_base(*ry), cfg.row_model, xup=xu_),
+                    [(r, y) for r, (y, spec) in enumerate(zip(rows, rows_spec)) if spec],
+                )
+            )
     for r, (y, spec) in enumerate(zip(rows, rows_spec)):
         base0 = _row_base(r, y)
         up = (y - rows[r - 1]) if r > 0 else spacing
@@ -2389,14 +2649,15 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             # a sheet border or ruler does not
             win_ = max(10, int(1.0 * speed * R))
 
-            def _flat(a_, b_):  # in >= 75% of the 1 s windows the local excursion stays < 2.5 mm
+            def _flat(a_, b_, cen=cen, win_=win_):  # >= 75% of the 1 s windows stay < 2.5 mm across
                 fl = []
                 for w0 in range(a_, b_, win_):
-                    seg = cen[w0:min(b_, w0 + win_)]
+                    seg = cen[w0 : min(b_, w0 + win_)]
                     seg = seg[np.isfinite(seg)]
                     if len(seg) > 5:
                         fl.append(np.ptp(np.percentile(seg, [5, 95])) < 2.5 * R)
                 return bool(fl) and np.mean(fl) >= 0.75
+
             bad = [(a_, b_) for a_, b_ in zip(st_, en_) if b_ - a_ >= far_len and _flat(a_, b_)]
             if bad:
                 for a_, b_ in bad:
@@ -2404,10 +2665,10 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
                         runs[i] = [rr_ for rr_ in runs[i] if abs(rr_[2] - base0) <= 4 * R]
                 sel = viterbi_track(runs, base0, R, others=others, lw=lw0, w_edge=0.3, **br_kw(xa))
             seg_jobs.append(dict(lead=lead, row=r, n0=n0, n1=n1, xa=xa, runs=runs, sel=sel))
-            if cfg.row_model:   # the row network's signal height replaces the classical centreline
+            if cfg.row_model:  # the row network's signal height replaces the classical centreline
                 ym_, cf_, xh_, yh_, ch_ = _row_signal(r, base0)
-                seg_jobs[-1]["yc_model"] = ym_[xa:xa + len(sel)].copy()
-                seg_jobs[-1]["cf_model"] = cf_[xa:xa + len(sel)].copy()
+                seg_jobs[-1]["yc_model"] = ym_[xa : xa + len(sel)].copy()
+                seg_jobs[-1]["cf_model"] = cf_[xa : xa + len(sel)].copy()
                 if cfg.row_xup > 1:
                     kh_ = (xh_ >= xa - 0.5) & (xh_ < xa + len(sel) - 0.5)
                     seg_jobs[-1]["hr_model"] = (xh_[kh_].copy(), yh_[kh_].copy(), ch_[kh_].copy())
@@ -2435,8 +2696,11 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     mark_occlusions(seg_jobs, float(np.median(th)) if th.size else lw0)
     th = th[~np.isnan(th)]
     rad = float(np.percentile(th, 20)) / 2 if th.size else lw0 / 2
-    rad_h = horizontal_halfwidth(D, seg_jobs, 0.5 * dfull, rad) if cfg.pen == "measure" else (
-        calibrate_pen([(j["top"], j["bot"]) for j in seg_jobs], rad) if cfg.pen == "calibrate" else rad)
+    rad_h = (
+        horizontal_halfwidth(D, seg_jobs, 0.5 * dfull, rad)
+        if cfg.pen == "measure"
+        else (calibrate_pen([(j["top"], j["bot"]) for j in seg_jobs], rad) if cfg.pen == "calibrate" else rad)
+    )
 
     # confidence per column: the chosen segment is shared with the trace of ANOTHER row
     # (large waves that cross / merge) -> the shape there is ambiguous
@@ -2455,10 +2719,11 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             lo, hi = max(j["xa"], o["xa"]), min(j["xa"] + len(j["sel"]), o["xa"] + len(o["sel"]))
             if hi <= lo:
                 continue
-            a_ = j["tb"][lo - j["xa"]:hi - j["xa"]]; b_ = o["tb"][lo - o["xa"]:hi - o["xa"]]
+            a_ = j["tb"][lo - j["xa"] : hi - j["xa"]]
+            b_ = o["tb"][lo - o["xa"] : hi - o["xa"]]
             with np.errstate(invalid="ignore"):
                 ov = (a_[:, 0] <= b_[:, 1]) & (b_[:, 0] <= a_[:, 1])
-            j["shared"][lo - j["xa"]:hi - j["xa"]] |= ov
+            j["shared"][lo - j["xa"] : hi - j["xa"]] |= ov
     for j in seg_jobs:  # dilate ~1 mm: the surroundings of a merge are suspicious too
         k_ = int(R) | 1
         j["shared"] = cv2.dilate(j["shared"].astype(np.uint8).reshape(1, -1), np.ones((1, k_), np.uint8)).ravel() > 0
@@ -2470,8 +2735,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     if x0f is not None:
         x0 = float(x0f)
     xlr, _, wkr = _edge_rows(D, B, rows, ext, pulses, half, lev, R, rad, return_weak=True)
-    x0_r, sc_r = _row_time_maps(rows, xlr, rad, x0, R, reg, weak=wkr,
-                                both_sided=getattr(_vote_x0, "both_sided", True))
+    x0_r, sc_r = _row_time_maps(rows, xlr, rad, x0, R, reg, weak=wkr, both_sided=getattr(_vote_x0, "both_sided", True))
     if cfg.start_model and R == 10.0:
         x0_r = _refine_starts(rect, rows, x0_r, cfg.start_model)
 
@@ -2485,12 +2749,12 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     for j in seg_jobs:
         rr = j["row"]
         xs_ = np.arange(j["xa"], j["xa"] + len(j["top"]), dtype=np.float64)
-        if j["n0"] > 0:   # start of a lead: how far the mark reaches after the boundary
+        if j["n0"] > 0:  # start of a lead: how far the mark reaches after the boundary
             xb = x0_r[rr] + sc_r[rr] * j["n0"] / cfg.fs * speed * R
             sp_ = _tick_span(xs_, j["top"], j["bot"], xb, R)
             if sp_ is not None:
                 ext_r.append(sp_[1] - xb)
-        if j["n1"] < N:   # end of a lead: how early the mark starts before the boundary
+        if j["n1"] < N:  # end of a lead: how early the mark starts before the boundary
             xb = x0_r[rr] + sc_r[rr] * (j["n1"] - 1) / cfg.fs * speed * R
             sp_ = _tick_span(xs_, j["top"], j["bot"], xb, R)
             if sp_ is not None:
@@ -2498,6 +2762,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     # 25th percentile: a QRS touching the boundary only widens the measure, never narrows it
     tick_l = float(np.percentile(ext_l, 25)) + 1.0 if len(ext_l) >= 3 else 0.0
     tick_r = float(np.percentile(ext_r, 25)) + 1.0 if len(ext_r) >= 3 else 0.0
+
     def _job(j):
         """One segment: centre line, cuts, synthesis fit, edges, samples (a generator that
         yields its fit request once; see _run_jobs)."""
@@ -2507,7 +2772,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             okm = np.isfinite(ym) & (j["cf_model"] >= ROW_CONF[0])
             if cfg.row_mode == "replace":
                 yc, valid = ym, okm
-                j["model_used"] = True   # no refinement on the classical ink map (it holds the neighbours)
+                j["model_used"] = True  # no refinement on the classical ink map (it holds the neighbours)
             else:
                 # "fuse": the classical centreline is the more precise one on clean ink (pen
                 # radius, steep-stroke and synthesis refinements); the network takes over only
@@ -2545,8 +2810,8 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         rr = j["row"]
         xs_s = x0_r[rr] + sc_r[rr] * j["n0"] / cfg.fs * speed * R
         xs_e = x0_r[rr] + sc_r[rr] * (j["n1"] - 1) / cfg.fs * speed * R
-        lo_cut = xs_s + tr if j["n0"] > 0 else -np.inf          # internal boundary on the left
-        hi_cut = xs_e - tr if j["n1"] < N else np.inf           # internal boundary on the right
+        lo_cut = xs_s + tr if j["n0"] > 0 else -np.inf  # internal boundary on the left
+        hi_cut = xs_e - tr if j["n1"] < N else np.inf  # internal boundary on the right
         if j["n0"] == 0 and pulses[rr] is not None:
             # start of the row: nothing before the end of the calibration pulse (the pulse's
             # falling edge and plateau are not signal)
@@ -2587,8 +2852,9 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             xg, yg = got
         if cfg.fit == "lsf" and len(xg) > 30 and not j.get("model_used"):
             from .fit import lsf_refine
+
             xg, yg = lsf_refine(D, xg, yg, **(cfg.fit_kw or {}))
-        if len(xg) < 2:   # the refinements left nothing of this segment: a missing lead, not a crash
+        if len(xg) < 2:  # the refinements left nothing of this segment: a missing lead, not a crash
             return
         hold_l = hold_r = False
         if cfg.edge_stroke:
@@ -2610,7 +2876,8 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         yn = np.interp(xn, xg, yg)
         # limited linear extrapolation (damped slope), otherwise keep the value
         K = min(6, len(xg))
-        a0 = np.polyfit(xg[:K], yg[:K], 1); a1 = np.polyfit(xg[-K:], yg[-K:], 1)
+        a0 = np.polyfit(xg[:K], yg[:K], 1)
+        a1 = np.polyfit(xg[-K:], yg[-K:], 1)
         yn = np.where(xn < xg[0], yg[0] + (0.0 if hold_l else 0.5 * a0[0]) * (xn - xg[0]), yn)
         yn = np.where(xn > xg[-1], yg[-1] + (0.0 if hold_r else 0.5 * a1[0]) * (xn - xg[-1]), yn)
         # extrapolate only what the separator mark hides (~1 pen radius); beyond that the
@@ -2627,12 +2894,10 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         ramp = 2.0 * R if EXTRAP_CAP[0] else np.inf
         if j["n0"] > 0 and K4 >= 2 and not hold_l:
             sl = np.polyfit(xg[:K4], yg[:K4], 1)[0]
-            yn = np.where((xn < xg[0]) & (xn >= xs_s - 1.0),
-                          yg[0] + 0.5 * sl * np.maximum(xn - xg[0], -ramp), yn)
+            yn = np.where((xn < xg[0]) & (xn >= xs_s - 1.0), yg[0] + 0.5 * sl * np.maximum(xn - xg[0], -ramp), yn)
         if j["n1"] < N and K4 >= 2 and not hold_r:
             sl = np.polyfit(xg[-K4:], yg[-K4:], 1)[0]
-            yn = np.where((xn > xg[-1]) & (xn <= xs_e + 1.0),
-                          yg[-1] + 0.5 * sl * np.minimum(xn - xg[-1], ramp), yn)
+            yn = np.where((xn > xg[-1]) & (xn <= xs_e + 1.0), yg[-1] + 0.5 * sl * np.minimum(xn - xg[-1], ramp), yn)
         v = (base - yn) / (gain * R)
         if j["n0"] == 0:
             v = _cut_leading_pulse(v, cfg.fs)
@@ -2640,16 +2905,31 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         if lead == "-aVR":  # Cabrera: inverted lead
             lead, v = "aVR", -v
         arr = np.full(N, np.nan, np.float32)
-        arr[j["n0"]:j["n1"]] = v
+        arr[j["n0"] : j["n1"]] = v
         meas[lead].append(arr)
         w = np.full(N, np.nan, np.float32)
         sh = np.interp(xn, xs, j["shared"].astype(float)) > 0.5
-        w[j["n0"]:j["n1"]] = np.where(sh, 0.05, 1.0)
+        w[j["n0"] : j["n1"]] = np.where(sh, 0.05, 1.0)
         wts[lead].append(w)
         traces_dbg.append((xs, yc, valid))
         if return_debug:
-            jobs_dbg.append(dict(lead=lead, row=rr, n0=j["n0"], n1=j["n1"], xn=xn, yn=(base - v * gain * R) if lead == j["lead"] else None,
-                                 xg=xg, yg=yg, base=base, gain=gain, top=j["top"], bot=j["bot"], xa=j["xa"]))
+            jobs_dbg.append(
+                dict(
+                    lead=lead,
+                    row=rr,
+                    n0=j["n0"],
+                    n1=j["n1"],
+                    xn=xn,
+                    yn=(base - v * gain * R) if lead == j["lead"] else None,
+                    xg=xg,
+                    yg=yg,
+                    base=base,
+                    gain=gain,
+                    top=j["top"],
+                    bot=j["bot"],
+                    xa=j["xa"],
+                )
+            )
 
     _run_jobs(_job, seg_jobs, D, rad, cfg)
     lw = 2 * rad
@@ -2663,7 +2943,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             sw = wt.sum(0)
             sig[li] = np.where(sw > 0, np.nansum(st * wt, 0) / np.maximum(sw, 1e-9), np.nan)
             nmeas[li] = sw  # "effective number of measurements" (total weight) -> variance in the fusion
-    sig_pre = sig.copy()   # before fusion: the Einthoven residual only exists here
+    sig_pre = sig.copy()  # before fusion: the Einthoven residual only exists here
     if cfg.einthoven and names is LEADS:
         sig = einthoven_fuse(sig, nmeas, fill=cfg.fill_limb)
     if BASELINE_GUARD[0]:
@@ -2672,11 +2952,14 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     quality = None
     try:
         from .quality import assess
+
         quality = assess(sig, list(names), cfg.fs, prefusion=sig_pre if names is LEADS else None)
         n_rows = max(1, len(rows))
-        page = dict(layout_confidence=(layout_info or {}).get("confidence"),
-                    layout_warning=(layout_info or {}).get("warning"),
-                    pulses_ratio=sum(p is not None for p in pulses) / n_rows)
+        page = dict(
+            layout_confidence=(layout_info or {}).get("confidence"),
+            layout_warning=(layout_info or {}).get("warning"),
+            pulses_ratio=sum(p is not None for p in pulses) / n_rows,
+        )
         # layout confidence is the part that best separates good from bad pages (see quality.py)
         ps = 1.0
         if page["layout_confidence"] is not None:
@@ -2694,21 +2977,41 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     except Exception as e:  # the score never brings the digitization down
         quality = dict(error=f"{type(e).__name__}: {e}")
 
-    gains_seg = {f"{r_}:{nm}": seg_gain(r_, nm) for r_, row in enumerate(rows_spec[:len(levels)]) for nm in row}
+    gains_seg = {f"{r_}:{nm}": seg_gain(r_, nm) for r_, row in enumerate(rows_spec[: len(levels)]) for nm in row}
     # rows the layout hypothesis left out (frame, ruler) do not appear in the result
-    res = dict(signals=sig, fs=cfg.fs, leads=list(names), layout=layout, layout_rows=[r_ for r_ in rows_spec if r_],
-               layout_info=layout_info, rotation=str(rot),
-               gain_mm_per_mv=levels[0][0] if levels else None, gains=gains_seg, duration_s=duration,
-               speed_mm_per_s=speed_nominal, speed_source=speed_src, duration_assumed=duration_assumed,
-               horizontal_scale=speed / speed_nominal, ppmm=ginfo["ppmm"], angle=ginfo["angle"],
-               grid_residual_mm=ginfo["residual_rms_mm"], grid_residual_cell_mm=ginfo.get("residual_cell_rms_mm"),
-               grid_snap_mm=ginfo.get("major_snap_mm"), grid_fine_mm=ginfo.get("fine_snap_mm"), line_width_px=lw, line_width_h_px=2 * rad_h,
-               rows_found=len(rows_all), pulses_found=sum(p is not None for p in pulses),
-               pulses_right=sum(p is not None for p in rpulses), gain_rows_inferred=gain_flags,
-               quality=quality, col_struct=(dict(cols=col_info["cols"], how=col_info.get("how")) if col_info else None))
+    res = dict(
+        signals=sig,
+        fs=cfg.fs,
+        leads=list(names),
+        layout=layout,
+        layout_rows=[r_ for r_ in rows_spec if r_],
+        layout_info=layout_info,
+        rotation=str(rot),
+        gain_mm_per_mv=levels[0][0] if levels else None,
+        gains=gains_seg,
+        duration_s=duration,
+        speed_mm_per_s=speed_nominal,
+        speed_source=speed_src,
+        duration_assumed=duration_assumed,
+        horizontal_scale=speed / speed_nominal,
+        ppmm=ginfo["ppmm"],
+        angle=ginfo["angle"],
+        grid_residual_mm=ginfo["residual_rms_mm"],
+        grid_residual_cell_mm=ginfo.get("residual_cell_rms_mm"),
+        grid_snap_mm=ginfo.get("major_snap_mm"),
+        grid_fine_mm=ginfo.get("fine_snap_mm"),
+        line_width_px=lw,
+        line_width_h_px=2 * rad_h,
+        rows_found=len(rows_all),
+        pulses_found=sum(p is not None for p in pulses),
+        pulses_right=sum(p is not None for p in rpulses),
+        gain_rows_inferred=gain_flags,
+        quality=quality,
+        col_struct=(dict(cols=col_info["cols"], how=col_info.get("how")) if col_info else None),
+    )
     if return_debug:
         dbg = rect.copy()
-        for xs, yi, valid in traces_dbg:
+        for xs, yi, _valid in traces_dbg:
             pts = np.stack([xs, yi], 1).astype(np.int32)
             cv2.polylines(dbg, [pts], False, (255, 120, 0), 1, cv2.LINE_AA)
         for y in rows:
@@ -2717,16 +3020,25 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         res["debug_image"] = dbg
         res["per_segment"] = {l: [m.copy() for m in v] for l, v in meas.items() if v}
         res["per_segment_weight"] = {l: [m.copy() for m in v] for l, v in wts.items() if v}
-        res["internals"] = dict(x0=x0, x0_rows=list(map(float, x0_r)), scale_rows=list(map(float, sc_r)),
-                                reg_a=list(map(float, reg[0])), reg_b=list(map(float, reg[1])),
-                                xl=xl, xe=xe, ext=ext,
-                                rows=list(map(int, rows)), pulses=pulses, rad=rad, rad_h=rad_h)
+        res["internals"] = dict(
+            x0=x0,
+            x0_rows=list(map(float, x0_r)),
+            scale_rows=list(map(float, sc_r)),
+            reg_a=list(map(float, reg[0])),
+            reg_b=list(map(float, reg[1])),
+            xl=xl,
+            xe=xe,
+            ext=ext,
+            rows=list(map(int, rows)),
+            pulses=pulses,
+            rad=rad,
+            rad_h=rad_h,
+        )
         res["rectified"] = rect
         res["jobs"] = jobs_dbg
         res["ink"] = D
         res["bin"] = B
     return res
-
 
 
 def _run_jobs(job, jobs, D, rad, cfg):
@@ -2735,20 +3047,23 @@ def _run_jobs(job, jobs, D, rad, cfg):
     numpy releases the GIL in them), then every job finishes in its original order, so the
     measurements are collected in the same order as with a plain loop."""
     from .synthesis import synth_refine
+
     gens, reqs = [], []
     for j in jobs:
         g = job(j)
         try:
             reqs.append(next(g))
-        except StopIteration:      # the segment ended before its fit (nothing collected)
+        except StopIteration:  # the segment ended before its fit (nothing collected)
             continue
         gens.append(g)
 
     def fit(r):
         return synth_refine(D, r[0], r[1], rad, max_shift=cfg.synth_max_shift, order=cfg.synth_order)
+
     todo = [r for r in reqs if r is not None]
     if cfg.threads > 1 and len(todo) > 1:
         from concurrent.futures import ThreadPoolExecutor
+
         with ThreadPoolExecutor(min(cfg.threads, len(todo))) as ex:
             done = list(ex.map(fit, todo))
     else:
@@ -2761,9 +3076,10 @@ def _run_jobs(job, jobs, D, rad, cfg):
             continue
         raise RuntimeError("a segment job asked for a second fit")
 
+
 def einthoven_fuse(sig, nmeas, fill=False):
     """Least-squares projection onto the exact linear constraints:
-       I - II + III = 0   and   aVR + aVL + aVF = 0   (and, with fill, the Goldberger relations)."""
+    I - II + III = 0   and   aVR + aVL + aVF = 0   (and, with fill, the Goldberger relations)."""
     s = sig.copy()
     I, II, III, aVR, aVL, aVF = range(6)
     var = 1.0 / np.maximum(nmeas, 0.02)  # occluded samples (low weight) absorb the correction
@@ -2787,8 +3103,12 @@ def einthoven_fuse(sig, nmeas, fill=False):
         # complete using the Goldberger definitions when I and II exist, etc.
         has = ~np.isnan(s)
         m = has[I] & has[II]
-        for k, f in ((III, lambda: s[II] - s[I]), (aVR, lambda: -(s[I] + s[II]) / 2),
-                     (aVL, lambda: s[I] - s[II] / 2), (aVF, lambda: s[II] - s[I] / 2)):
+        for k, f in (
+            (III, lambda: s[II] - s[I]),
+            (aVR, lambda: -(s[I] + s[II]) / 2),
+            (aVL, lambda: s[I] - s[II] / 2),
+            (aVF, lambda: s[II] - s[I] / 2),
+        ):
             val = f()
             fillm = m & ~has[k]
             s[k, fillm] = val[fillm]

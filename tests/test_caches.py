@@ -1,6 +1,7 @@
 """Per-call caches of digitize() (speed-ups that must not change the reading): what is shared
 between the readings of one page within one call, the switches each reading still sets, and that
 nothing outlives the call. The outputs themselves are checked by tests/test_golden.py."""
+
 import glob
 import importlib
 import os
@@ -22,6 +23,7 @@ def tiny(tmp_path_factory):
     pytest.importorskip("onnx")
     pytest.importorskip("onnxruntime")
     import tinymodels
+
     return tinymodels.build(str(tmp_path_factory.mktemp("tiny")))
 
 
@@ -39,6 +41,7 @@ def _count(monkeypatch, mod, name):
     def w(*a, **k):
         calls.append(1)
         return f(*a, **k)
+
     monkeypatch.setattr(mod, name, w)
     return calls
 
@@ -55,6 +58,7 @@ def test_image_key():
 
 def test_page_select_shares_preprocessing_and_networks(page, tiny, monkeypatch):
     from ecgdig import pagemodel
+
     rect_calls = _count(monkeypatch, dg, "rectify")
     page_calls = _count(monkeypatch, pagemodel, "_predict")
     seen = []
@@ -63,36 +67,39 @@ def test_page_select_shares_preprocessing_and_networks(page, tiny, monkeypatch):
     def spy(cfg, *a, **k):
         seen.append((cfg.page_model, dg.NET_ORIENT[0]))
         return core(cfg, *a, **k)
+
     monkeypatch.setattr(dg, "_digitize_core", spy)
     r = digitize(page, Config(page_model=tiny["page"], row_model=tiny["row"]))
     assert r["page_select"]["chosen"] in ("network", "classical")
-    assert len(rect_calls) == 1                      # the two readings share the rectification
+    assert len(rect_calls) == 1  # the two readings share the rectification
     # every reading sets its own switches, even from the cache: the network reading orients
     # the page with the network, the classical one without
     assert all(no == (pm if pm else "") for pm, no in seen) and {pm for pm, _ in seen} == {"", tiny["page"]}
     n_distinct = len(page_calls)
-    assert n_distinct <= 4                           # at most one per rotation of the page
+    assert n_distinct <= 4  # at most one per rotation of the page
     assert not dg._PREP_CACHE and not pagemodel._PRED_CACHE and not dg._ORIENT_CACHE
 
 
 def test_row_cache_copies_and_clears(page, tiny, monkeypatch):
     from ecgdig import inkmodel
+
     runs = _count(monkeypatch, inkmodel, "_predict_row")
-    with scope.call():                               # as inside a digitize() call
+    with scope.call():  # as inside a digitize() call
         y0a, Pa = inkmodel.predict_row(page, 300.4, tiny["row"], h=128, xup=1)
-        Pa[:] = -1.0                                 # the caller may write into its copy
-        y0b, Pb = inkmodel.predict_row(page, 300.2, tiny["row"], h=128, xup=1)   # same strip (rounded yc)
+        Pa[:] = -1.0  # the caller may write into its copy
+        y0b, Pb = inkmodel.predict_row(page, 300.2, tiny["row"], h=128, xup=1)  # same strip (rounded yc)
         assert y0a == y0b and len(runs) == 1 and Pb.min() >= 0.0
         inkmodel.predict_row(page, 310.0, tiny["row"], h=128, xup=1)
         assert len(runs) == 2
     assert not inkmodel._ROW_CACHE
-    inkmodel.predict_row(page, 300.4, tiny["row"], h=128, xup=1)    # outside a call: not cached
+    inkmodel.predict_row(page, 300.4, tiny["row"], h=128, xup=1)  # outside a call: not cached
     inkmodel.predict_row(page, 300.4, tiny["row"], h=128, xup=1)
     assert len(runs) == 4 and not inkmodel._ROW_CACHE
 
 
 def test_caches_never_outlive_a_call(page, tiny):
     from ecgdig import inkmodel, pagemodel
+
     digitize(page, Config(row_model=tiny["row"], page_model=tiny["page"]))
     assert not scope.active()
     assert not (dg._PREP_CACHE or dg._ORIENT_CACHE or inkmodel._ROW_CACHE or pagemodel._PRED_CACHE)
@@ -102,6 +109,7 @@ def test_caches_cleared_after_an_error(monkeypatch):
     def boom(*a, **k):
         dg._PREP_CACHE["x"] = 1
         raise RuntimeError("no page")
+
     monkeypatch.setattr(dg, "_digitize_once", boom)
     with pytest.raises(RuntimeError):
         digitize(np.zeros((50, 50, 3), np.uint8), Config(photo_norm=False))

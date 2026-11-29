@@ -9,6 +9,7 @@ linear SNR over images, then dB. A column is the score after that correction; th
 over the previous one is what that kind of error costs. "remainder" is what no oracle fixes
 (shape: tracing, clipped peaks, merged traces).
 """
+
 from __future__ import annotations
 
 import json
@@ -40,7 +41,10 @@ def table(rows):
 def shared(rows):
     """The local-drift step with one shift per window shared by the leads shown at that time,
     against the per-lead oracle: the part of local drift that is geometric."""
-    L = ["| Type | drift | local drift, per lead | local drift, shared by the leads of a page column |", "|---|---|---|---|"]
+    L = [
+        "| Type | drift | local drift, per lead | local drift, shared by the leads of a page column |",
+        "|---|---|---|---|",
+    ]
     groups = {"all": rows}
     for r in rows:
         groups.setdefault(r["type"], []).append(r)
@@ -56,12 +60,16 @@ def shared(rows):
 def main(argv):
     md = None
     if "--md" in argv:
-        i = argv.index("--md"); md = argv[i + 1]; argv = argv[:i] + argv[i + 2:]
+        i = argv.index("--md")
+        md = argv[i + 1]
+        argv = argv[:i] + argv[i + 2 :]
     rows = []
     for f in argv:
         rows += json.load(open(f))
-    out = (f"Error decomposition, {len(rows)} images (score after each cumulative oracle correction; "
-           f"in brackets the gain of that step = what that error costs)\n\n" + table(rows))
+    out = (
+        f"Error decomposition, {len(rows)} images (score after each cumulative oracle correction; "
+        f"in brackets the gain of that step = what that error costs)\n\n" + table(rows)
+    )
     sh = shared(rows)
     if sh:
         out += "\n\nGeometric part of the local drift:\n\n" + sh

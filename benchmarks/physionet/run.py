@@ -8,6 +8,7 @@
 
 Authentication: KAGGLE_API_TOKEN variable (repository secret), CLI kaggle>=2.2.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -72,13 +73,15 @@ def download(name, dest: Path):
         return have[0]
     before = {p for p in dest.rglob("*")}
     import time
+
     for tent in range(7):
-        r = subprocess.run(["kaggle", "competitions", "download", COMP, "-f", name, "-p", str(dest)],
-                           capture_output=True, text=True)
+        r = subprocess.run(
+            ["kaggle", "competitions", "download", COMP, "-f", name, "-p", str(dest)], capture_output=True, text=True
+        )
         log = (r.stdout + " | " + r.stderr).strip()  # stderr shows usage limit/credential problems
         if "429" not in log:
             break
-        time.sleep(min(300, 15 * 2 ** tent))  # Kaggle request limit: wait and retry
+        time.sleep(min(300, 15 * 2**tent))  # Kaggle request limit: wait and retry
     new = [p for p in dest.rglob("*") if p not in before and p.is_file()]
     for z in [p for p in new if p.suffix == ".zip"]:
         try:
@@ -102,9 +105,18 @@ def inspect(out: Path):
     L = ["# PhysioNet (Kaggle): inspection", "", f"{len(names)} files.", ""]
     top = Counter(n.split("/")[0] for n in names)
     ext = Counter(Path(n).suffix for n in names)
-    L += ["Top-level directories: " + ", ".join(f"{k} ({v})" for k, v in top.most_common(20)), "",
-          "Extensions: " + ", ".join(f"{k or '∅'} ({v})" for k, v in ext.most_common(20)), "",
-          "First 60 names:", "", "```", *names[:60], "```", ""]
+    L += [
+        "Top-level directories: " + ", ".join(f"{k} ({v})" for k, v in top.most_common(20)),
+        "",
+        "Extensions: " + ", ".join(f"{k or '∅'} ({v})" for k, v in ext.most_common(20)),
+        "",
+        "First 60 names:",
+        "",
+        "```",
+        *names[:60],
+        "```",
+        "",
+    ]
     # small top-level CSVs and one example record
     small = [f for f in files if "/" not in (f.get("name") or "") and (f.get("name") or "").endswith(".csv")]
     for f in small[:6]:
@@ -132,6 +144,7 @@ def inspect(out: Path):
                 L += [f"`{n}`: {len(txt)} lines", "", "```", *txt[:4], "```", ""]
             elif p.suffix.lower() in (".png", ".jpg", ".jpeg"):
                 import cv2
+
                 im = cv2.imread(str(p))
                 L.append(f"`{n}`: image {None if im is None else im.shape}")
         L.append("")
@@ -154,6 +167,7 @@ def main():
         inspect(a.out)
     elif a.mode == "prefetch":  # download only (workflow cache), no evaluation
         import csv as _csv
+
         cache = a.out / "data"
         meta = download("train.csv", cache)
         ids = [x for x in a.ids.split(",") if x]
@@ -161,13 +175,20 @@ def main():
         miss = 0
         for r in rows:
             rid = r["id"]
-            for nm in [f"train/{rid}/{rid}.csv"] + [f"train/{rid}/{rid}-{t}.png" for t in
-                                                     ("0001", "0003", "0004", "0005", "0006", "0009", "0010", "0011", "0012")]:
+            for nm in [f"train/{rid}/{rid}.csv"] + [
+                f"train/{rid}/{rid}-{t}.png"
+                for t in ("0001", "0003", "0004", "0005", "0006", "0009", "0010", "0011", "0012")
+            ]:
                 try:
-                    have = any(q.is_file() for q in (cache / rid).rglob(Path(nm).name)) if (cache / rid).exists() else False
+                    have = (
+                        any(q.is_file() for q in (cache / rid).rglob(Path(nm).name))
+                        if (cache / rid).exists()
+                        else False
+                    )
                     download(nm, cache / rid)
                     if not have:
                         import time as _t
+
                         _t.sleep(3)  # slowly: the Kaggle request limit drops bursts
                 except Exception as e:  # noqa: BLE001
                     miss += 1
@@ -175,6 +196,7 @@ def main():
         print("missing", miss)
     else:
         from eval_snr import evaluate  # written after inspecting the format
+
         evaluate(a)
 
 

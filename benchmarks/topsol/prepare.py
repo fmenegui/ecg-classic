@@ -9,6 +9,7 @@ competition's test set has, so the solutions' submission notebooks run unchanged
 The solutions assume the Kaggle sheet (3x4 plus a lead II rhythm strip, 10 s); every image gets
 the same 12-lead request, as in the competition.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,8 +35,12 @@ def main():
     ap.add_argument("--kaggle-ids", default="")
     ap.add_argument("--probe-dir", type=Path, help="probe pages (benchmarks/topsol/probe_pages.py): keys as they are")
     ap.add_argument("--litfl-dir", type=Path, help="LITFL pages (benchmarks/litfl/images): key = image number")
-    ap.add_argument("--resize", default="", help="WxH: fit every image inside it, aspect kept, white padding "
-                                                  "(a method that expects the size of its training images)")
+    ap.add_argument(
+        "--resize",
+        default="",
+        help="WxH: fit every image inside it, aspect kept, white padding "
+        "(a method that expects the size of its training images)",
+    )
     a = ap.parse_args()
     if a.resize:
         W, H = (int(v) for v in a.resize.lower().split("x"))
@@ -44,15 +49,20 @@ def main():
         if not a.resize:
             return img
         import numpy as np
+
         h, w = img.shape[:2]
-        tw, th = (W, H) if w >= h else (H, W)            # portrait pages keep their orientation
+        tw, th = (W, H) if w >= h else (H, W)  # portrait pages keep their orientation
         k = min(tw / w, th / h)
-        r = cv2.resize(img, (max(1, round(w * k)), max(1, round(h * k))),
-                       interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
+        r = cv2.resize(
+            img,
+            (max(1, round(w * k)), max(1, round(h * k))),
+            interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC,
+        )
         out = np.full((th, tw, 3), 255, np.uint8)
         y0, x0 = (th - r.shape[0]) // 2, (tw - r.shape[1]) // 2
-        out[y0:y0 + r.shape[0], x0:x0 + r.shape[1]] = r
+        out[y0 : y0 + r.shape[0], x0 : x0 + r.shape[1]] = r
         return out
+
     (a.out / "test").mkdir(parents=True, exist_ok=True)
     rows = []
     if a.pm_root and a.pm_list:
@@ -68,13 +78,13 @@ def main():
     if a.kaggle_dir:
         ids = [i for i in a.kaggle_ids.split(",") if i]
         for rid in ids:
-            d = a.kaggle_dir / rid                      # kaggle_zip.py layout: <dir>/<record>/<record>-<type>.png
+            d = a.kaggle_dir / rid  # kaggle_zip.py layout: <dir>/<record>/<record>-<type>.png
             if not d.exists():
                 d = a.kaggle_dir / "train" / rid
             csv_p = d / f"{rid}.csv"
             if not csv_p.exists():
                 continue
-            n_rows = sum(1 for _ in open(csv_p)) - 1          # 10 s at the record's fs
+            n_rows = sum(1 for _ in open(csv_p)) - 1  # 10 s at the record's fs
             fs = n_rows / 10.0
             for png in sorted(d.glob(f"{rid}-*.png")):
                 key = png.stem
@@ -89,7 +99,7 @@ def main():
                 img = cv2.imread(str(a.probe_dir / "test" / f"{r['id']}.png"))
                 cv2.imwrite(str(a.out / "test" / f"{r['id']}.png"), fit(img))
             rows.append((r["id"], r["lead"], int(r["fs"]), int(r["number_of_rows"])))
-    if a.litfl_dir:   # no signal truth: rows only for the converter (5,000 samples, 12 leads)
+    if a.litfl_dir:  # no signal truth: rows only for the converter (5,000 samples, 12 leads)
         for p in sorted(a.litfl_dir.glob("img_*")):
             img = cv2.imread(str(p))
             if img is None:

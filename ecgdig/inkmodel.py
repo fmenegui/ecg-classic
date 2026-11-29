@@ -3,6 +3,7 @@
 The network only says where the ECG pen ink is in the rectified image (10 px/mm); grid, rows,
 pulses, tracking, synthesis and constraints stay classical. Optional dependency: onnxruntime.
 """
+
 from __future__ import annotations
 
 import cv2
@@ -14,6 +15,7 @@ _SESS = {}
 def _session(path):
     if path not in _SESS:
         import onnxruntime as ort
+
         so = ort.SessionOptions()
         so.intra_op_num_threads = 2
         _SESS[path] = ort.InferenceSession(path, so, providers=["CPUExecutionProvider"])
@@ -32,20 +34,22 @@ def predict(rect_bgr: np.ndarray, model_path: str, tile: int = 512, margin: int 
             ya, xa = max(0, y0 - margin), max(0, x0 - margin)
             yb, xb = min(H, y0 + step + margin), min(W, x0 + step + margin)
             t = x[ya:yb, xa:xb]
-            ph, pw = (-t.shape[0]) % 32, (-t.shape[1]) % 32   # encoders downsample by 32
+            ph, pw = (-t.shape[0]) % 32, (-t.shape[1]) % 32  # encoders downsample by 32
             if ph or pw:
                 t = np.pad(t, ((0, ph), (0, pw), (0, 0)), mode="edge")
             lg = sess.run(None, {"x": t.transpose(2, 0, 1)[None]})[0][0, 0]
             p = 1.0 / (1.0 + np.exp(-lg))
-            p = p[:yb - ya, :xb - xa]
+            p = p[: yb - ya, : xb - xa]
             oy, ox = y0 - ya, x0 - xa
-            out[y0:min(H, y0 + step), x0:min(W, x0 + step)] = p[oy:oy + min(step, H - y0), ox:ox + min(step, W - x0)]
+            out[y0 : min(H, y0 + step), x0 : min(W, x0 + step)] = p[
+                oy : oy + min(step, H - y0), ox : ox + min(step, W - x0)
+            ]
     return out
 
 
 from . import scope as _scope  # noqa: E402
 
-_ROW_CACHE = _scope.register({})   # (model, image, strip) -> output, for the readings of one digitize() call
+_ROW_CACHE = _scope.register({})  # (model, image, strip) -> output, for the readings of one digitize() call
 _array_key = _scope.array_key
 
 
@@ -85,15 +89,18 @@ def _predict_row(rect_bgr, yc, model_path, h, xup):
         while a < Wx:
             b = min(Wx, a + ROW_TILE)
             ta, tb = max(0, a - ROW_TILE_PAD), min(Wx, b + ROW_TILE_PAD)
-            lg[:, a:b] = _run_strip(sess, strip[:, ta:tb])[:, a - ta:b - ta]
+            lg[:, a:b] = _run_strip(sess, strip[:, ta:tb])[:, a - ta : b - ta]
             a = b
     else:
         lg = _run_strip(sess, strip)
     if ROW_FLIP_TTA[0]:
         # left-right flip TTA (Kaggle 2nd, 3rd, 8th: +0.15-0.3 dB): the mirrored strip read and
         # mirrored back, logits averaged; cancels a directional bias of the trace position
-        lf = _run_tiled(sess, strip[:, ::-1]) if (xup > 1 and Wx > ROW_TILE + 2 * ROW_TILE_PAD) \
+        lf = (
+            _run_tiled(sess, strip[:, ::-1])
+            if (xup > 1 and Wx > ROW_TILE + 2 * ROW_TILE_PAD)
             else _run_strip(sess, np.ascontiguousarray(strip[:, ::-1]))
+        )
         lg = 0.5 * (lg + lf[:, ::-1])
     return y0, (1.0 / (1.0 + np.exp(-lg))).astype(np.float32)
 
@@ -110,7 +117,7 @@ def _run_tiled(sess, strip):
     while a < Wx:
         b = min(Wx, a + ROW_TILE)
         ta, tb = max(0, a - ROW_TILE_PAD), min(Wx, b + ROW_TILE_PAD)
-        lg[:, a:b] = _run_strip(sess, strip[:, ta:tb])[:, a - ta:b - ta]
+        lg[:, a:b] = _run_strip(sess, strip[:, ta:tb])[:, a - ta : b - ta]
         a = b
     return lg
 

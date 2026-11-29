@@ -15,17 +15,18 @@ Signal extraction on the rectified image (R px/mm, major lines at multiples of 5
    (opening == closing on straight stretches).
 5. Occlusions: edges that fall inside the ink of a flat neighbouring trace become NaN.
 """
+
 from __future__ import annotations
 
-import numpy as np
-
-from . import scope as _scope  # noqa: E402
 import cv2
+import numpy as np
 from scipy.signal import find_peaks
 from skimage.filters import apply_hysteresis_threshold, threshold_otsu
 
+from . import scope as _scope  # noqa: E402
 
 # ------------------------------------------------------------------- ink map
+
 
 def _bg(ch, R):
     H, W = ch.shape
@@ -44,7 +45,7 @@ GLEV_RELATIVE = [False]
 # coloured trace on an achromatic grid (blue pen on a black/grey grid): the brightest channel
 # makes the trace vanish; the chroma (max - min channel) shows it and drops the grid
 CHROMA_TRACE = [True]
-CHROMA_TH = [0.15]   # chroma above the grid's that counts as coloured ink (photos desaturate the pen)
+CHROMA_TH = [0.15]  # chroma above the grid's that counts as coloured ink (photos desaturate the pen)
 
 
 def _median5_cells(cells: np.ndarray) -> np.ndarray:
@@ -78,10 +79,11 @@ def _chroma_trace(n, t, paper, R):
 
     def tiles(X):
         return X[: ny * P, : nx * P].reshape(ny, P, nx, P).transpose(0, 2, 1, 3)[pm]
+
     Ct = np.median(tiles(C), axis=0)
     Tt = np.median(tiles(t), axis=0)
     if float(Ct.max()) >= 0.1 or float(Tt.min()) > 0.7:
-        return t   # coloured grid (it already vanishes in the brightest channel) or no visible grid
+        return t  # coloured grid (it already vanishes in the brightest channel) or no visible grid
     # the trace runs across the page: its chromatic ink covers most of the columns (coloured
     # labels or stamps cover a few)
     reps = (int(np.ceil(H / P)), int(np.ceil(W / P)))
@@ -153,15 +155,16 @@ def ink_map(rect: np.ndarray, paper: np.ndarray, R: float, return_grid_level: bo
     # In photos the sharpness/darkness of the grid varies across the sheet; the global
     # template lets the grid "leak" as ink where it is darker than average.
     if ny >= 5 and nx >= 5:
-        cells = blk.transpose(0, 2, 1, 3).copy()               # (ny, nx, P, P)
-        cells[~pm] = tmpl                                        # off the paper: global
+        cells = blk.transpose(0, 2, 1, 3).copy()  # (ny, nx, P, P)
+        cells[~pm] = tmpl  # off the paper: global
         loc = _median5_cells(cells)
         loc = np.clip(loc, tmin, 1.0)
         TL = np.ones((reps[0] * P, reps[1] * P), np.float32)
         TL[: ny * P, : nx * P] = loc.transpose(0, 2, 1, 3).reshape(ny * P, nx * P)
         TL = TL[:H, :W]
         # leftover edges (fraction of a cell) keep the global one
-        TL[ny * P:, :] = T[ny * P:, :]; TL[:, nx * P:] = T[:, nx * P:]
+        TL[ny * P :, :] = T[ny * P :, :]
+        TL[:, nx * P :] = T[:, nx * P :]
         T = TL
     # residual per row/column: straight grid lines the periodic template does not explain
     # (irregular grids, extra-dark line every 25 mm...).
@@ -169,13 +172,15 @@ def ink_map(rect: np.ndarray, paper: np.ndarray, R: float, return_grid_level: bo
     tt = np.where(paper > 0, np.minimum(t1, 1.0), np.nan)
     with np.errstate(all="ignore"):
         import warnings
+
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             # 80th percentile: the trace (even on a long flat baseline) covers far less than
             # 80% of a grid line; a real grid line covers ~100%
             lv = np.nan_to_num(np.nanpercentile(tt, 80, axis=0), nan=1.0)
             lh = np.nan_to_num(np.nanpercentile(tt, 80, axis=1), nan=1.0)
-    lv = np.where(lv < 0.92, lv, 1.0); lh = np.where(lh < 0.92, lh, 1.0)
+    lv = np.where(lv < 0.92, lv, 1.0)
+    lh = np.where(lh < 0.92, lh, 1.0)
     T = T * np.clip(lh[:, None] * lv[None, :], 0.2, 1.0)
     if dark_grid:
         # dark grid (B&W scan): the template must cover the small position error of the
@@ -191,7 +196,9 @@ def ink_map(rect: np.ndarray, paper: np.ndarray, R: float, return_grid_level: bo
         # relative "strong ink": a blurred/light trace sits at 0.2-0.4 and, if not excluded,
         # its halo becomes "grid leakage" and the threshold rises until it erases the trace itself
         vv = D[D > 0.08]
-        s_th = 0.55 if not GLEV_RELATIVE[0] or vv.size < 100 else min(0.55, max(0.15, 0.5 * float(np.percentile(vv, 90))))
+        s_th = (
+            0.55 if not GLEV_RELATIVE[0] or vv.size < 100 else min(0.55, max(0.15, 0.5 * float(np.percentile(vv, 90))))
+        )
         kd = 7 if not GLEV_RELATIVE[0] else max(7, int(1.0 * R) | 1)
         strong = cv2.dilate((D > s_th).astype(np.uint8), np.ones((kd, kd), np.uint8)) > 0
         gp = (T < 0.9) & (pe > 0) & ~strong
@@ -244,7 +251,7 @@ def binarize(D: np.ndarray, R: float = 10.0, grid_level: float = 0.0, scale: flo
 
 GRID_LINE_CLEAN = [True]
 LONG_VLINES = [True]
-LONG_VLINES_EDGE = [True]   # only lines with trace on one side (border) are removed; QRS chains stay
+LONG_VLINES_EDGE = [True]  # only lines with trace on one side (border) are removed; QRS chains stay
 LONG_VLINES_SIDE = [0.15]
 LOCAL_CONTRAST = [True]
 
@@ -261,7 +268,7 @@ def _local_contrast(D, R, blob, glev, lo, tile_mm=50.0):
     lev = np.zeros((ny, nx), np.float32)
     for i in range(ny):
         for j in range(nx):
-            t = Dm[i * T:(i + 1) * T if i < ny - 1 else H, j * T:(j + 1) * T if j < nx - 1 else W]
+            t = Dm[i * T : (i + 1) * T if i < ny - 1 else H, j * T : (j + 1) * T if j < nx - 1 else W]
             lev[i, j] = float(np.percentile(t, 99.7)) if t.size else 0.0
     valid = lev >= glev + 0.2
     if valid.sum() < 3:
@@ -285,7 +292,7 @@ LONG_VLINES_STRAIGHT = [True]
 
 def _straight_thin(lab, V, i, st_i, R):
     x0, y0, w, h = (int(v) for v in st_i[:4])
-    m = (lab[y0:y0 + h, x0:x0 + w] == i) & (V[y0:y0 + h, x0:x0 + w] > 0)
+    m = (lab[y0 : y0 + h, x0 : x0 + w] == i) & (V[y0 : y0 + h, x0 : x0 + w] > 0)
     rows = np.nonzero(m.any(1))[0]
     if len(rows) < 0.9 * h:
         return False
@@ -293,7 +300,8 @@ def _straight_thin(lab, V, i, st_i, R):
     cols = np.arange(w, dtype=np.float64)
     cnt = mr.sum(1)
     cen = (mr * cols).sum(1) / cnt
-    first = mr.argmax(1); last = w - 1 - mr[:, ::-1].argmax(1)
+    first = mr.argmax(1)
+    last = w - 1 - mr[:, ::-1].argmax(1)
     wid = last - first + 1
     p = np.polyfit(rows.astype(np.float64), cen, 1)
     res = float(np.std(cen - np.polyval(p, rows)))
@@ -334,12 +342,12 @@ def _remove_long_vertical(B, R, min_mm=100.0):
         yspan = float(yy[-1] - yy[0] + 1) if len(yy) else float(H)
         for i in np.nonzero(longc)[0]:
             x0, y0, w_, h_ = (int(v) for v in st[i, :4])
-            lft = B[y0:y0 + h_, max(0, x0 - gm - wm):max(0, x0 - gm)]
-            rgt = B[y0:y0 + h_, min(W, x0 + w_ + gm):min(W, x0 + w_ + gm + wm)]
+            lft = B[y0 : y0 + h_, max(0, x0 - gm - wm) : max(0, x0 - gm)]
+            rgt = B[y0 : y0 + h_, min(W, x0 + w_ + gm) : min(W, x0 + w_ + gm + wm)]
             cl = float(lft.any(0).mean()) if lft.shape[1] >= 3 * R else 0.0
             cr = float(rgt.any(0).mean()) if rgt.shape[1] >= 3 * R else 0.0
             if LONG_VLINES_STRAIGHT[0] and _straight_thin(lab, V, i, st[i], R):
-                continue   # a ruled line (fold, curved grid line), not a chain of QRS
+                continue  # a ruled line (fold, curved grid line), not a chain of QRS
             if min(cl, cr) >= LONG_VLINES_SIDE[0] or (h_ < min_mm * R and h_ < 0.7 * yspan):
                 longc[i] = False
     if not longc.any():
@@ -347,6 +355,8 @@ def _remove_long_vertical(B, R, min_mm=100.0):
     rm = longc[lab] & (V > 0)
     rm = cv2.dilate(rm.astype(np.uint8), np.ones((1, 3), np.uint8)) > 0
     return B & ~rm
+
+
 OTSU_FLOOR_REL = [True]
 TMIN_ADAPT = [True]
 
@@ -398,6 +408,7 @@ def clean_grid_segments(B, R, L_mm=8.0, frac=0.03, axes=(1, 0)):
     crossing them stays (only the straight piece goes). A flat baseline is straight too, but
     ECG rows sit >= ~15 mm apart."""
     from scipy.signal import find_peaks as _fp
+
     H, W = B.shape
     ys, xs = np.nonzero(B.any(1))[0], np.nonzero(B.any(0))[0]
     if len(ys) < 10 or len(xs) < 10:
@@ -409,8 +420,9 @@ def clean_grid_segments(B, R, L_mm=8.0, frac=0.03, axes=(1, 0)):
         k = np.ones((1, L), np.uint8) if axis == 1 else np.ones((L, 1), np.uint8)
         kc = max(3, int(1.5 * R))
         # dashed line (weak grid binarized in pieces): close the short gaps first
-        Bc_ = cv2.morphologyEx(Bu, cv2.MORPH_CLOSE, np.ones((1, kc), np.uint8) if axis == 1
-                               else np.ones((kc, 1), np.uint8))
+        Bc_ = cv2.morphologyEx(
+            Bu, cv2.MORPH_CLOSE, np.ones((1, kc), np.uint8) if axis == 1 else np.ones((kc, 1), np.uint8)
+        )
         S = cv2.morphologyEx(Bc_, cv2.MORPH_OPEN, k)
         span = (xs[-1] - xs[0] + 1) if axis == 1 else (ys[-1] - ys[0] + 1)
         cov = S.sum(axis) / max(span, 1)
@@ -418,8 +430,11 @@ def clean_grid_segments(B, R, L_mm=8.0, frac=0.03, axes=(1, 0)):
         if len(pk) < 4:
             continue
         cen = pk / R
-        keep = [i for i in range(len(pk))
-                if np.any((np.abs(np.abs(cen - cen[i]) - 5.0) < 0.5) | (np.abs(np.abs(cen - cen[i]) - 10.0) < 0.7))]
+        keep = [
+            i
+            for i in range(len(pk))
+            if np.any((np.abs(np.abs(cen - cen[i]) - 5.0) < 0.5) | (np.abs(np.abs(cen - cen[i]) - 10.0) < 0.7))
+        ]
         if len(keep) < 4:
             continue
         hw = int(0.5 * R) + 1
@@ -477,7 +492,7 @@ def find_pulses(B: np.ndarray, R: float):
     edges.sort()
     out = []
     for i, (xc1, t1, b1, x1, w1) in enumerate(edges):
-        for xc2, t2, b2, x2, w2 in edges[i + 1:]:
+        for xc2, t2, b2, x2, w2 in edges[i + 1 :]:
             sep = (xc2 - xc1) / R
             if sep > 12:
                 break
@@ -487,12 +502,19 @@ def find_pulses(B: np.ndarray, R: float):
             if not (4 * R <= h <= 25 * R) or abs(b1 - b2) > 10 * R:
                 continue
             ty = int(round(0.5 * (t1 + t2)))
-            band = B[max(0, ty - int(0.5 * R)):ty + int(0.5 * R) + 1, int(x1 + w1):int(x2)]
+            band = B[max(0, ty - int(0.5 * R)) : ty + int(0.5 * R) + 1, int(x1 + w1) : int(x2)]
             if band.size == 0 or band.any(0).mean() < 0.8:
                 continue
             # foot: the trace baseline just left of the rise (or the end of the left edge)
-            out.append(dict(x_start=int(x1), x_end=int(x2 + w2 - 1), top=float(0.5 * (t1 + t2)),
-                            foot=float(b1), x_fall=float(xc2)))
+            out.append(
+                dict(
+                    x_start=int(x1),
+                    x_end=int(x2 + w2 - 1),
+                    top=float(0.5 * (t1 + t2)),
+                    foot=float(b1),
+                    x_fall=float(xc2),
+                )
+            )
             break
     return out
 
@@ -502,6 +524,7 @@ def pulse_rows(B: np.ndarray, R: float):
     the same height (±12%) in the same column (±5 mm), one per row. None if < 3."""
     P = find_pulses(B, R)
     H, W = B.shape
+
     # a real pulse joins the trace: right after it there is ink near the foot for most of the
     # next 25 mm (QR code block, text box and header do not)
     def _cont(p):
@@ -510,12 +533,14 @@ def pulse_rows(B: np.ndarray, R: float):
         if x1 - x0 < 5 * R:
             return False
         return B[a:b, x0:x1].any(0).mean() >= 0.5
+
     P = [p for p in P if _cont(p)]
     best = None
     for p in P:
         h = p["foot"] - p["top"]
-        grp = [q for q in P if abs(q["x_start"] - p["x_start"]) <= 5 * R and
-               abs((q["foot"] - q["top"]) - h) <= 0.12 * h]
+        grp = [
+            q for q in P if abs(q["x_start"] - p["x_start"]) <= 5 * R and abs((q["foot"] - q["top"]) - h) <= 0.12 * h
+        ]
         feet = sorted(q["foot"] for q in grp)
         uniq = [f for i, f in enumerate(feet) if i == 0 or f - feet[i - 1] > 3 * R]
         if len(uniq) >= 2 and np.min(np.diff(uniq)) < 8 * R:
@@ -523,7 +548,8 @@ def pulse_rows(B: np.ndarray, R: float):
         # ends off the group step (QR code rectangle or stamp well below/above the block):
         # removed
         while len(uniq) >= 4:
-            dd = np.diff(uniq); md = float(np.median(dd))
+            dd = np.diff(uniq)
+            md = float(np.median(dd))
             if dd[-1] > 1.5 * md:
                 uniq = uniq[:-1]
             elif dd[0] > 1.5 * md:
@@ -547,10 +573,15 @@ def pulse_column(B: np.ndarray, R: float, P=None):
     P = find_pulses(B, R) if P is None else P
     best = None
     for p in P:
-        h = p["foot"] - p["top"]; w = p["x_end"] - p["x_start"]
-        grp = [q for q in P if abs(q["x_start"] - p["x_start"]) <= 2 * R
-               and abs((q["foot"] - q["top"]) - h) <= 0.08 * h
-               and abs((q["x_end"] - q["x_start"]) - w) <= 1 * R]
+        h = p["foot"] - p["top"]
+        w = p["x_end"] - p["x_start"]
+        grp = [
+            q
+            for q in P
+            if abs(q["x_start"] - p["x_start"]) <= 2 * R
+            and abs((q["foot"] - q["top"]) - h) <= 0.08 * h
+            and abs((q["x_end"] - q["x_start"]) - w) <= 1 * R
+        ]
         feet = sorted({round(q["foot"]) for q in grp})
         feet = [f for i, f in enumerate(feet) if i == 0 or f - feet[i - 1] > 3 * R]
         if len(feet) < 3:
@@ -558,9 +589,12 @@ def pulse_column(B: np.ndarray, R: float, P=None):
         d = np.diff(feet)
         if d.min() < 8 * R or (d.max() - d.min()) > 0.15 * np.median(d):
             continue
-        cand = dict(x_start=float(np.median([q["x_start"] for q in grp])),
-                    x_end=float(np.median([q["x_end"] for q in grp])),
-                    height=float(np.median([q["foot"] - q["top"] for q in grp])), feet=feet)
+        cand = dict(
+            x_start=float(np.median([q["x_start"] for q in grp])),
+            x_end=float(np.median([q["x_end"] for q in grp])),
+            height=float(np.median([q["foot"] - q["top"] for q in grp])),
+            feet=feet,
+        )
         if best is None or len(feet) > len(best["feet"]):
             best = cand
     return best
@@ -591,14 +625,14 @@ def row_extent(B, y0, half, R, max_gap_mm=3.0):
         # sequence of pieces is dense and reaches a long stretch)
         gap, minlen = 12 * R, 15 * R
         for direction in (-1, 1):
-            j = i + direction; acc = []
+            j = i + direction
+            acc = []
             edge = lo if direction < 0 else hi
             while 0 <= j < len(s):
                 g_ = (edge - e[j]) if direction < 0 else (s[j] - edge)
                 # a wide margin between columns (up to 25 mm) only joins a long stretch: the
                 # other column itself, not text or a stamp
-                if g_ > gap and not (ROW_CHAIN_WIDE[0] and not acc and g_ <= 25 * R
-                                     and (e[j] - s[j]) >= 40 * R):
+                if g_ > gap and not (ROW_CHAIN_WIDE[0] and not acc and g_ <= 25 * R and (e[j] - s[j]) >= 40 * R):
                     break
                 acc.append(j)
                 edge = s[j] if direction < 0 else e[j]
@@ -632,7 +666,8 @@ def detect_pulse(B, y0, half, xa, R, up=None, close_mm=0.8):
     kv = max(3, int(close_mm * R) | 1)  # close vertical breaks (low resolution / JPEG)
     sub = cv2.morphologyEx(sub, cv2.MORPH_CLOSE, np.ones((kv, 1), np.uint8)) > 0
     n = sub.shape[1]
-    tops = np.full(n, np.nan); bots = np.full(n, np.nan)
+    tops = np.full(n, np.nan)
+    bots = np.full(n, np.nan)
     for j in range(n):
         s_, e_ = _runs(sub[:, j])
         if len(s_):
@@ -647,7 +682,8 @@ def detect_pulse(B, y0, half, xa, R, up=None, close_mm=0.8):
                 break
             if sep < 1.5:
                 continue
-            j1 = np.arange(cs[i], ce[i] + 1); j2 = np.arange(cs[k], ce[k] + 1)
+            j1 = np.arange(cs[i], ce[i] + 1)
+            j2 = np.arange(cs[k], ce[k] + 1)
             t1, b1 = np.median(tops[j1]), np.median(bots[j1])
             t2, b2 = np.median(tops[j2]), np.median(bots[j2])
             # the RISING edge goes from 0 to 1 mV; the falling one ends at the ECG value at
@@ -667,28 +703,44 @@ def detect_pulse(B, y0, half, xa, R, up=None, close_mm=0.8):
                 if xb_ - xa_ < 2 * R:
                     continue
                 hb = int(0.5 * R)
-                cov1 = B[max(0, int(t1) - hb):int(t1) + hb + 1, xa_:xb_].any(0)
-                cov2 = B[max(0, int(t2) - hb):int(t2) + hb + 1, xa_:xb_].any(0)
+                cov1 = B[max(0, int(t1) - hb) : int(t1) + hb + 1, xa_:xb_].any(0)
+                cov2 = B[max(0, int(t2) - hb) : int(t2) + hb + 1, xa_:xb_].any(0)
                 # plateau 1 covers a prefix and plateau 2 a suffix; together they cover almost everything
-                if (cov1 | cov2).mean() < 0.8 or cov1[: len(cov1) // 4].mean() < 0.6 or \
-                        cov2[-(len(cov2) // 4):].mean() < 0.6:
+                if (
+                    (cov1 | cov2).mean() < 0.8
+                    or cov1[: len(cov1) // 4].mean() < 0.6
+                    or cov2[-(len(cov2) // 4) :].mean() < 0.6
+                ):
                     continue
-                return dict(top=float(t1), top2=float(t2), foot=float(foot), x_start=int(x0s + cs[i]),
-                            x_end=int(x0s + ce[k]), x_fall=float(x0s + 0.5 * (cs[k] + ce[k])), step=True)
+                return dict(
+                    top=float(t1),
+                    top2=float(t2),
+                    foot=float(foot),
+                    x_start=int(x0s + cs[i]),
+                    x_end=int(x0s + ce[k]),
+                    x_fall=float(x0s + 0.5 * (cs[k] + ce[k])),
+                    step=True,
+                )
             # the falling edge ends at the ECG value at t = 0 and may join the separator mark:
             # its foot sits well below the rising edge's (up to ~1 mV)
             if abs(t1 - t2) > 1.0 * R or abs(b1 - b2) > 10.0 * R:
                 continue
-            top = 0.5 * (t1 + t2); foot = min(b1, b2)
+            top = 0.5 * (t1 + t2)
+            foot = min(b1, b2)
             if abs(foot - y0) > 4 * R:
                 continue
             # plateau: ink in a narrow band around the top, between the edges
             ty = int(round(top))
-            band = B[max(0, ty - int(0.5 * R)):ty + int(0.5 * R) + 1, x0s + ce[i] + 1:x0s + cs[k]]
+            band = B[max(0, ty - int(0.5 * R)) : ty + int(0.5 * R) + 1, x0s + ce[i] + 1 : x0s + cs[k]]
             if band.size == 0 or band.any(0).mean() < 0.8:
                 continue
-            return dict(top=float(top), foot=float(foot), x_start=int(x0s + cs[i]), x_end=int(x0s + ce[k]),
-                        x_fall=float(x0s + 0.5 * (cs[k] + ce[k])))
+            return dict(
+                top=float(top),
+                foot=float(foot),
+                x_start=int(x0s + cs[i]),
+                x_end=int(x0s + ce[k]),
+                x_fall=float(x0s + 0.5 * (cs[k] + ce[k])),
+            )
     # half pulse (left edge cut by the image margin): plateau >= 1.5 mm ending in a tall
     # falling edge, foot near the baseline
     for i in range(len(cs)):
@@ -701,22 +753,29 @@ def detect_pulse(B, y0, half, xa, R, up=None, close_mm=0.8):
         xl = x0s + cs[i] - int(1.5 * R)
         if xl < 0:
             continue
-        band = B[max(0, ty - int(0.5 * R)):ty + int(0.5 * R) + 1, xl:x0s + cs[i]]
-        left = B[max(0, ty + int(1.0 * R)):int(b1 - 1.0 * R), max(0, xl - int(10 * R)):xl]
+        band = B[max(0, ty - int(0.5 * R)) : ty + int(0.5 * R) + 1, xl : x0s + cs[i]]
+        left = B[max(0, ty + int(1.0 * R)) : int(b1 - 1.0 * R), max(0, xl - int(10 * R)) : xl]
         # after the falling edge the trace runs on at the foot (the baseline); the deep S of a
         # QRS that starts from a flat baseline comes back up at once
         xr = x0s + ce[i] + 1
         fy = int(round(b1))
-        after = B[max(0, fy - int(1.0 * R)):fy + int(1.0 * R) + 1, xr + int(0.5 * R):xr + int(3 * R)]
+        after = B[max(0, fy - int(1.0 * R)) : fy + int(1.0 * R) + 1, xr + int(0.5 * R) : xr + int(3 * R)]
         if HALF_PULSE_END[0] and (after.size == 0 or after.any(0).mean() < 0.6):
             continue
         if band.size and band.any(0).mean() >= 0.8 and (left.size == 0 or left.any(1).mean() < 0.5):
-            return dict(top=float(t1), foot=float(b1), x_start=int(x0s + cs[i]), x_end=int(x0s + ce[i]),
-                        x_fall=float(x0s + 0.5 * (cs[i] + ce[i])), half=True)
+            return dict(
+                top=float(t1),
+                foot=float(b1),
+                x_start=int(x0s + cs[i]),
+                x_end=int(x0s + ce[i]),
+                x_fall=float(x0s + 0.5 * (cs[i] + ce[i])),
+                half=True,
+            )
     return None
 
 
 # ----------------------------------------------------------------- tracking
+
 
 def column_runs(B, D, ya, yb, xa, xb):
     """Per-column list of segments (top, bot, centroid, mass).
@@ -731,9 +790,9 @@ def column_runs(B, D, ya, yb, xa, xb):
     pad = np.zeros((w, h + 2), np.int8)
     pad[:, 1:-1] = sub.T
     d = np.diff(pad, axis=1)
-    cs, ss = np.nonzero(d == 1)          # column, first row of the segment (order: column, row)
+    cs, ss = np.nonzero(d == 1)  # column, first row of the segment (order: column, row)
     _, ee = np.nonzero(d == -1)
-    ee = ee - 1                           # last row of the segment
+    ee = ee - 1  # last row of the segment
     if len(ss) == 0:
         return [[] for _ in range(w)]
     # merge fragments of the same column separated by <= 3 px (antialiasing / JPEG halo)
@@ -747,13 +806,16 @@ def column_runs(B, D, ya, yb, xa, xb):
     idx[0::2] = c_ * h + a_
     idx[1::2] = c_ * h + b_ + 1
     m = np.add.reduceat(Dt, idx)[0::2] + 1e-9
-    yy = np.arange(ya, ya + h, dtype=np.float64)   # yb may go past the end of the image
+    yy = np.arange(ya, ya + h, dtype=np.float64)  # yb may go past the end of the image
     Dy = Dt.copy()
     Dy[:-1] *= np.tile(yy, w)
     cen = np.add.reduceat(Dy, idx)[0::2] / m
     # top/bottom stay np.int64, as before: later users of the segments compute with float32,
     # and a Python int would change the precision of the result (float32 instead of float64)
-    top = list(a_ + ya); bot = list(b_ + ya); cen = cen.tolist(); m = m.tolist()
+    top = list(a_ + ya)
+    bot = list(b_ + ya)
+    cen = cen.tolist()
+    m = m.tolist()
     cnt = np.bincount(c_, minlength=w).tolist()
     out = []
     i = 0
@@ -775,16 +837,31 @@ def _bridge_table(D, xa, n, R, floor=0.0):
     """Cumulative sum (in y) of the max ink over 3 columns (x-2..x): evidence of a weak trace
     joining two segments vertically (fast QRS upstroke/downstroke)."""
     from scipy.ndimage import maximum_filter1d
+
     H, W = D.shape
     a, b = max(0, xa - 2), min(W, xa + n)
     Dm = maximum_filter1d(np.clip(D[:, a:b].astype(np.float32) - floor, 0, None), 3, axis=1, origin=1)
-    Dm = Dm[:, xa - a:xa - a + n] if xa - a >= 0 else Dm
+    Dm = Dm[:, xa - a : xa - a + n] if xa - a >= 0 else Dm
     from scipy.ndimage import uniform_filter1d
+
     return uniform_filter1d(Dm, 3, axis=0)  # 3 px vertical mean: a 1 px hole in a weak trace does not count
 
 
-def viterbi_track(runs, base, R, w_base=0.004, c_gap=1.0, others=(), lw=None, w_edge=0.0,
-                  D=None, xa=0, bridge_ref=None, rigid=False, bridge_floor=0.0):
+def viterbi_track(
+    runs,
+    base,
+    R,
+    w_base=0.004,
+    c_gap=1.0,
+    others=(),
+    lw=None,
+    w_edge=0.0,
+    D=None,
+    xa=0,
+    bridge_ref=None,
+    rigid=False,
+    bridge_floor=0.0,
+):
     """Pick one segment per column (or failure) minimizing a continuity cost.
 
     With D: a vertical jump between segments that the ink links (even weak, below the
@@ -853,10 +930,10 @@ def viterbi_track(runs, base, R, w_base=0.004, c_gap=1.0, others=(), lw=None, w_
         cs = []
         bk = []
         br_col = cs_br[:, i] if (has_br and i < n_br) else None
-        for (t, b, c, m) in col:
+        for t, b, c, m in col:
             best, arg = INF, -1
             k = 0
-            for (pt, pb, pc) in prev_states:
+            for pt, pb, pc in prev_states:
                 g = max(0.0, t - pb, pt - b) / R
                 g0 = g
                 if g > 0.2 and br_col is not None:
@@ -882,7 +959,7 @@ def viterbi_track(runs, base, R, w_base=0.004, c_gap=1.0, others=(), lw=None, w_
             bk.append(arg)
         # failure state (last index)
         pmin = min(prev_cost)
-        kmin = prev_cost.index(pmin)        # first minimum, like np.argmin
+        kmin = prev_cost.index(pmin)  # first minimum, like np.argmin
         cs.append(pmin + c_gap)
         bk.append(kmin)
         new_states = [(t, b, c) for (t, b, c, m) in col]
@@ -912,7 +989,7 @@ def selected_envelopes(D, runs, sel, xa):
         t, b = runs[i][k][0], runs[i][k][1]
         col = D[:, xa + i]
         tb[i] = t, b
-        pk[i] = col[t:b + 1].max()
+        pk[i] = col[t : b + 1].max()
     return tb, pk
 
 
@@ -944,7 +1021,8 @@ def _edge_dn(col, t, b, lev):
 def envelope_edges(D, runs, sel, xa, dfull):
     lev = 0.5 * dfull
     n = len(runs)
-    top = np.full(n, np.nan); bot = np.full(n, np.nan)
+    top = np.full(n, np.nan)
+    bot = np.full(n, np.nan)
     for i, k in enumerate(sel):
         if k is None:
             continue
@@ -959,7 +1037,7 @@ def _shift_pad(a, d):
     if d == 0:
         return a
     p = np.pad(a, (abs(d), abs(d)), mode="edge")
-    return p[abs(d) - d: abs(d) - d + len(a)]
+    return p[abs(d) - d : abs(d) - d + len(a)]
 
 
 def _gamma_phi(top, bot, r, rh, U):
@@ -969,11 +1047,14 @@ def _gamma_phi(top, bot, r, rh, U):
     ok = okt | okb
     if okt.sum() < 2 or okb.sum() < 2:
         okt = okb = okt & okb
-    t = np.interp(xs, xs[okt], top[okt]); b = np.interp(xs, xs[okb], bot[okb])
+    t = np.interp(xs, xs[okt], top[okt])
+    b = np.interp(xs, xs[okb], bot[okb])
     xf = np.arange(0, n - 1 + 1e-9, 1.0 / U)
-    tf = np.interp(xf, xs, t); bf = np.interp(xf, xs, b)
+    tf = np.interp(xf, xs, t)
+    bf = np.interp(xf, xs, b)
     rU = int(np.floor(rh * U))
-    gam = np.full_like(tf, -np.inf); phi = np.full_like(bf, np.inf)
+    gam = np.full_like(tf, -np.inf)
+    phi = np.full_like(bf, np.inf)
     for d in range(-rU, rU + 1):
         h = r * np.sqrt(max(1.0 - (d / U / rh) ** 2, 0.0))
         gam = np.maximum(gam, _shift_pad(tf, d) + h)
@@ -1009,8 +1090,8 @@ def calibrate_pen(segments, r, U=4):
 
 def centerline_from_envelopes(top, bot, r, U=4, rh=None):
     """Invert the model 'trace = curve (+) elliptical pen (rh, r)':
-       top = erosion(y), bottom = dilation(y). Opening the top (<= y) is exact at upward
-       peaks; closing the bottom (>= y) is exact at valleys. Pick by curvature."""
+    top = erosion(y), bottom = dilation(y). Opening the top (<= y) is exact at upward
+    peaks; closing the bottom (>= y) is exact at valleys. Pick by curvature."""
     n = len(top)
     xs = np.arange(n, dtype=np.float64)
     ok = ~np.isnan(top) | ~np.isnan(bot)
@@ -1037,7 +1118,8 @@ def refine_steep(D, xs, yc, rh, min_dy=2.0):
     horizontal ink centroid (density-weighted, sub-pixel) is the minimum squared-error
     estimate of the instant at which the curve passes that height.
     Flat stretches keep the per-column centre. Returns (x, y) sorted in x."""
-    xs = np.asarray(xs, float); yc = np.asarray(yc, float)
+    xs = np.asarray(xs, float)
+    yc = np.asarray(yc, float)
     n = len(xs)
     if n < 4:
         return xs, yc
@@ -1077,18 +1159,20 @@ def refine_steep(D, xs, yc, rh, min_dy=2.0):
                 r_ += 1
             if l_ == 0 or r_ == len(prof) - 1 or (r_ - l_ + 1) > 2 * rh + 4:
                 continue  # touching the window or too wide: two traces/smear
-            wt = prof[l_:r_ + 1] - thr
+            wt = prof[l_ : r_ + 1] - thr
             xc = a + l_ + float((wt * np.arange(r_ - l_ + 1)).sum() / max(wt.sum(), 1e-9))
             if abs(xc - x0) > 1.5:
                 continue
             if not (min(xs[i], xs[i + 1]) < xc < max(xs[i], xs[i + 1])):
                 continue  # outside the interval between the two columns: would break monotonicity
-            px.append(xc); py.append(float(Y))
+            px.append(xc)
+            py.append(float(Y))
     if not px:
         return xs, yc
     # the column points stay (at the peak/valley the pen inversion is exact); the row points
     # go between them and give the sub-column instant of the upstrokes and downstrokes
-    X = np.concatenate([xs, px]); Y = np.concatenate([yc, py])
+    X = np.concatenate([xs, px])
+    Y = np.concatenate([yc, py])
     o = np.argsort(X, kind="stable")
     X, Y = X[o], Y[o]
     ok = np.r_[True, np.diff(X) > 1e-3]
@@ -1141,7 +1225,7 @@ def trace_likeness(B, peaks, R, min_len_mm=25.0, return_raw=False):
             if y0 <= y <= y0 + h:
                 # the component must have ink near the row over much of its width
                 x0, w = st[i, cv2.CC_STAT_LEFT], st[i, cv2.CC_STAT_WIDTH]
-                band = lab[max(0, int(y - 3 * R)):int(y + 3 * R), x0:x0 + w] == i
+                band = lab[max(0, int(y - 3 * R)) : int(y + 3 * R), x0 : x0 + w] == i
                 cov += band.any(0).sum()
         scores.append(cov / R)  # in mm
     if not return_raw:
@@ -1161,10 +1245,11 @@ def trace_likeness(B, peaks, R, min_len_mm=25.0, return_raw=False):
     # words: wide but short (< 4 mm); trace pieces have waves or are long
     long2 = np.nonzero(((w2 >= 6.0 * R) & (h2 >= 4.0 * R)) | (w2 >= 25.0 * R))[0]
     long2 = long2[long2 > 0]
-    keep = np.zeros(n2, bool); keep[long2] = True
+    keep = np.zeros(n2, bool)
+    keep[long2] = True
     raw = []
     for y in peaks:
-        band = keep[lab2[max(0, int(y - 3 * R)):int(y + 3 * R)]]
+        band = keep[lab2[max(0, int(y - 3 * R)) : int(y + 3 * R)]]
         raw.append(band.any(0).sum() / R)
     return np.array(scores), np.array(raw)
 
@@ -1184,7 +1269,7 @@ def horizontal_halfwidth(D, jobs, lev, rv):
             x = xa + i
             if x < 12 or x + 12 >= W or not (0 <= y < H):
                 continue
-            prof = D[y, x - 12:x + 13]
+            prof = D[y, x - 12 : x + 13]
             c = 12 + int(np.argmax(prof[10:15])) - 2
             if prof[c] < lev:
                 continue

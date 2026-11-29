@@ -11,6 +11,7 @@ central directory and then only the bytes of the files we want.
 
 Needs KAGGLE_API_TOKEN (and KAGGLE_USERNAME for legacy keys).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -45,8 +46,11 @@ def signed_url():
         tries.append(dict(auth=(os.environ["KAGGLE_USERNAME"], tok)))
     last = None
     # diagnosis without revealing the token: its kind and length, and the answer to each attempt
-    print(f"token: length {len(tok)}, new-style KGAT {tok.startswith('KGAT_')}, "
-          f"username set {bool(os.environ.get('KAGGLE_USERNAME'))}", flush=True)
+    print(
+        f"token: length {len(tok)}, new-style KGAT {tok.startswith('KGAT_')}, "
+        f"username set {bool(os.environ.get('KAGGLE_USERNAME'))}",
+        flush=True,
+    )
     for kw in tries:
         r = requests.get(url, allow_redirects=False, timeout=60, **kw)
         print("  attempt", "bearer" if "headers" in kw else "basic", "-> HTTP", r.status_code, flush=True)
@@ -66,7 +70,9 @@ def open_zip(retries=8, part=0, n=1):
     start staggered and back off with jitter up to ~15 min in all. n > 1: that many handles on one
     signed URL (one API call), for parallel range reads."""
     import random
+
     from remotezip import RemoteZip
+
     time.sleep(12 * max(0, min(part, 20)))
     for i in range(retries):
         try:
@@ -75,7 +81,7 @@ def open_zip(retries=8, part=0, n=1):
             return zs[0] if n == 1 else zs
         except Exception as e:  # noqa: BLE001
             print("open failed:", e, flush=True)
-            time.sleep(min(240, 15 * 2 ** i) * random.uniform(0.6, 1.0))
+            time.sleep(min(240, 15 * 2**i) * random.uniform(0.6, 1.0))
     raise RuntimeError("could not open the remote archive")
 
 
@@ -89,7 +95,7 @@ def _read(z, name, retries=6):
             if i == retries - 1:
                 raise
             print(f"read {name} failed ({type(e).__name__}), retrying", flush=True)
-            time.sleep(5 * 2 ** i)
+            time.sleep(5 * 2**i)
 
 
 def fetch(z, ids, out: Path, types=TYPES):
@@ -138,8 +144,15 @@ def main():
         u = signed_url()
         print("signed URL host:", u.split("/")[2], flush=True)
         h = requests.get(u, headers={"Range": "bytes=0-99"}, timeout=60)
-        print("range request:", h.status_code, "content-range:", h.headers.get("Content-Range"),
-              "accept-ranges:", h.headers.get("Accept-Ranges"), flush=True)
+        print(
+            "range request:",
+            h.status_code,
+            "content-range:",
+            h.headers.get("Content-Range"),
+            "accept-ranges:",
+            h.headers.get("Accept-Ranges"),
+            flush=True,
+        )
         t0 = time.time()
         z = open_zip()
         names = z.namelist()
@@ -177,17 +190,17 @@ def main():
         ids = [x for x in a.ids.split(",") if x]
     else:
         all_ids, _ = train_ids(z)
-        if a.ids:   # only these records (e.g. the photos turned by 90 degrees), split over the parts
+        if a.ids:  # only these records (e.g. the photos turned by 90 degrees), split over the parts
             want = {x for x in a.ids.split(",") if x}
             all_ids = [x for x in all_ids if x in want]
-        if a.part < 0:   # every part: the development subset of kaggle-full (stride per shard)
-            ids = [x for p in range(a.nparts) for x in all_ids[p::a.nparts][::a.stride]]
+        if a.part < 0:  # every part: the development subset of kaggle-full (stride per shard)
+            ids = [x for p in range(a.nparts) for x in all_ids[p :: a.nparts][:: a.stride]]
         else:
-            ids = all_ids[a.part::a.nparts][::a.stride]
+            ids = all_ids[a.part :: a.nparts][:: a.stride]
         (a.out).mkdir(parents=True, exist_ok=True)
         tmp = a.out / f"train.csv.{os.getpid()}"
         tmp.write_bytes(_read(z, "train.csv"))
-        tmp.replace(a.out / "train.csv")   # atomic: pods sharing the volume may write it at once
+        tmp.replace(a.out / "train.csv")  # atomic: pods sharing the volume may write it at once
     t0 = time.time()
     if a.threads <= 1:
         g, m = fetch(z, ids, a.out, tuple(a.types.split(",")))
@@ -195,15 +208,18 @@ def main():
         # one archive handle per thread (a RemoteZip is not thread-safe); each record is one
         # unit of work. A single stream did not fetch the 977 records in 4.5 h on a pod.
         from concurrent.futures import ThreadPoolExecutor
+
         zs = [z] + open_zip(n=a.threads - 1) if a.threads > 2 else [z, open_zip()]
         done = [0, 0, 0]
         lock = threading.Lock()
 
         def work(k):
-            for rid in ids[k::a.threads]:
+            for rid in ids[k :: a.threads]:
                 g_, m_ = fetch(zs[k], [rid], a.out, tuple(a.types.split(",")))
                 with lock:
-                    done[0] += 1; done[1] += g_; done[2] += m_
+                    done[0] += 1
+                    done[1] += g_
+                    done[2] += m_
                     if done[0] % 50 == 0:
                         print(f"{done[0]}/{len(ids)} records, {time.time() - t0:.0f}s", flush=True)
 

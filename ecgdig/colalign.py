@@ -10,20 +10,21 @@ shifted vertically only, to a reference height per row (the median across column
 stacked layout when the columns have different row spacings). Shifting changes neither
 amplitude nor time: the rest of the program sees an ordinary page.
 """
+
 from __future__ import annotations
 
+import cv2
 import numpy as np
+from scipy.signal import find_peaks
 
 from . import scope as _scope  # noqa: E402
-import cv2
-from scipy.signal import find_peaks
 
 ENABLED = [True]
 LONG_EXTENT = [True]
-ROW_DIST6 = [True]   # rows of one column >= 6 mm apart (was 8): tight aVL/aVF
-STRUCT = [True]     # structure from baseline tracks when there are no blank gaps between columns
-STRUCT_FIRST = [False]   # tracks before the equal-width column hypothesis
-TRACKS_MANY_ROWS = [True]   # the tracks structure needs >= max(2, n/3) rows that change height
+ROW_DIST6 = [True]  # rows of one column >= 6 mm apart (was 8): tight aVL/aVF
+STRUCT = [True]  # structure from baseline tracks when there are no blank gaps between columns
+STRUCT_FIRST = [False]  # tracks before the equal-width column hypothesis
+TRACKS_MANY_ROWS = [True]  # the tracks structure needs >= max(2, n/3) rows that change height
 
 
 def _gaps(B, R, ya, yb):
@@ -37,7 +38,7 @@ def _gaps(B, R, ya, yb):
         # narrow islands (< 20 mm) at the ends, separated from the body by >= 3 mm with almost
         # no ink, are corner marks, dark grid dashes or text: they do not stretch the columns
         for _ in range(4):
-            seg = P[L:Rr + 1]
+            seg = P[L : Rr + 1]
             b0 = np.median(seg[seg > 0]) if (seg > 0).any() else 0
             d_ = np.diff(np.concatenate([[0], (seg <= max(1.0, 0.03 * b0)).astype(np.int8), [0]]))
             runs = [(a, b) for a, b in zip(np.nonzero(d_ == 1)[0], np.nonzero(d_ == -1)[0]) if b - a >= 3 * R]
@@ -73,8 +74,7 @@ def _equal_columns(gaps, L, Rr, R):
         if max(inner) - min(inner) > 0.03 * w:
             return False
         return all(0.97 * w <= x <= w + 30 * R for x in (widths[0], widths[-1]))
-    return max(widths) - min(widths) <= 0.03 * np.median(widths) + 30 * R and \
-        min(widths) >= 0.9 * max(widths) - 30 * R
+    return max(widths) - min(widths) <= 0.03 * np.median(widths) + 30 * R and min(widths) >= 0.9 * max(widths) - 30 * R
 
 
 ROW_FILTER = [True]
@@ -93,7 +93,9 @@ def _keep_trace_rows(B, R, cols, pks, lr):
             out.append(p)
             continue
         sub = B[:, a:b]
-        out.append(np.array([y for y in p if sub[max(0, int(y - 3 * R)):min(H, int(y + 3 * R))].any(0).mean() >= 0.5], int))
+        out.append(
+            np.array([y for y in p if sub[max(0, int(y - 3 * R)) : min(H, int(y + 3 * R))].any(0).mean() >= 0.5], int)
+        )
     return out
 
 
@@ -104,7 +106,9 @@ def _col_rows(B, R, xa, xb):
     cov = cv2.GaussianBlur(cov.reshape(-1, 1), (0, 0), R).ravel()
     if cov.max() <= 0:
         return np.array([], int)
-    pk, _ = find_peaks(cov, distance=int((6 if ROW_DIST6[0] else 8) * R), height=0.35 * cov.max(), prominence=0.15 * cov.max())
+    pk, _ = find_peaks(
+        cov, distance=int((6 if ROW_DIST6[0] else 8) * R), height=0.35 * cov.max(), prominence=0.15 * cov.max()
+    )
     return pk
 
 
@@ -126,7 +130,7 @@ def _rows_are_traces(B, R, cols, pks, lr):
         sub = B[:, a:b]
         a, b = 0, b - a
         for y in p:
-            band = sub[max(0, int(y - 3 * R)):min(H, int(y + 3 * R)), a:b]
+            band = sub[max(0, int(y - 3 * R)) : min(H, int(y + 3 * R)), a:b]
             if band.any(0).mean() < 0.7:
                 return False
     return True
@@ -138,8 +142,11 @@ def _equal_split(B, R, ya, yb, lr):
         # 4 columns whose halves agree (columns 1-2 and 3-4 with the same rows) are a 2-column
         # page with its own heights per half: split in 2
         pk = out[1]
-        if all(len(pk[i]) == len(pk[i + 1]) and np.all(np.abs(np.asarray(pk[i], float) - np.asarray(pk[i + 1], float)) < 1.5 * R)
-               for i in (0, 2)):
+        if all(
+            len(pk[i]) == len(pk[i + 1])
+            and np.all(np.abs(np.asarray(pk[i], float) - np.asarray(pk[i + 1], float)) < 1.5 * R)
+            for i in (0, 2)
+        ):
             two = _equal_split_k(B, R, ya, yb, lr, (2,))
             if two is not None:
                 return two[0]
@@ -169,8 +176,12 @@ def _equal_split_k(B, R, ya, yb, lr, ks):
             # with no gap confirming the columns, the shift has to be a block shift: some
             # whole column off (median >= 3 mm), no ambiguous matching (> half a row: a header
             # in one column and a footer in another swap the row indices) and >= 5 mm
-            if sp > 0 and np.abs(dl).max() >= 5 * R and np.abs(dl).max() <= 0.5 * sp and \
-                    np.median(np.abs(dl), 1).max() >= 3 * R:
+            if (
+                sp > 0
+                and np.abs(dl).max() >= 5 * R
+                and np.abs(dl).max() <= 0.5 * sp
+                and np.median(np.abs(dl), 1).max() >= 3 * R
+            ):
                 return cols, pks
             if RELAYOUT[0] and sp > 0 and np.abs(dl).max() > 0.5 * sp and _rows_are_traces(B, R, cols, pks, lr):
                 return cols, pks
@@ -219,7 +230,7 @@ def col_struct(B, R, win_mm=20.0, step_mm=5.0, link_mm=1.5, min_len_mm=30.0):
         return None
     peaks = [_win_peaks(B, R, x, x + win, ya, yb) for x in x0s]
     # tracks: chain peaks of consecutive windows (tolerates 1 window without the peak)
-    tracks = []   # dict(ys=[...], j0, j1)
+    tracks = []  # dict(ys=[...], j0, j1)
     open_ = []
     for j, pk in enumerate(peaks):
         used = set()
@@ -230,15 +241,21 @@ def col_struct(B, R, win_mm=20.0, step_mm=5.0, link_mm=1.5, min_len_mm=30.0):
             cand = [(abs(float(v) - y_), i) for i, v in enumerate(pk) if i not in used and abs(float(v) - y_) <= tol]
             if cand:
                 _, i = min(cand)
-                used.add(i); t["ys"].append(float(pk[i])); t["j1"] = j
+                used.add(i)
+                t["ys"].append(float(pk[i]))
+                t["j1"] = j
         open_ = [t for t in open_ if j - t["j1"] <= 2]
         for i, v in enumerate(pk):
             if i not in used:
                 t = dict(ys=[float(v)], j0=j, j1=j)
-                tracks.append(t); open_.append(t)
+                tracks.append(t)
+                open_.append(t)
     nmin = max(3, int(round((min_len_mm - win_mm) / step_mm)) + 1)
-    tr = [dict(y=float(np.median(t["ys"])), xa=x0s[t["j0"]], xb=x0s[t["j1"]] + win, n=t["j1"] - t["j0"] + 1)
-          for t in tracks if t["j1"] - t["j0"] + 1 >= nmin]
+    tr = [
+        dict(y=float(np.median(t["ys"])), xa=x0s[t["j0"]], xb=x0s[t["j1"]] + win, n=t["j1"] - t["j0"] + 1)
+        for t in tracks
+        if t["j1"] - t["j0"] + 1 >= nmin
+    ]
     # only tracks of at least 45 mm define the structure (footer, QR and S/T plateaus give
     # short tracks)
     tr = [t for t in tr if t["xb"] - t["xa"] >= 45 * R]
@@ -250,10 +267,12 @@ def col_struct(B, R, win_mm=20.0, step_mm=5.0, link_mm=1.5, min_len_mm=30.0):
     full = [t for t in tr if t["xb"] - t["xa"] >= 0.85 * span]
     part = [t for t in tr if t["xb"] - t["xa"] < 0.85 * span]
     if len(part) < 4 or len(part) < len(full):
-        return None        # ordinary page: the rows cross the whole width
+        return None  # ordinary page: the rows cross the whole width
     # boundaries: interior points where partial tracks end/start, grouped
-    ev = sorted([(t["xb"] - win / 2, 0, t["y"]) for t in part if t["xb"] < Rr - 0.08 * span] +
-                [(t["xa"] + win / 2, 1, t["y"]) for t in part if t["xa"] > L + 0.08 * span])
+    ev = sorted(
+        [(t["xb"] - win / 2, 0, t["y"]) for t in part if t["xb"] < Rr - 0.08 * span]
+        + [(t["xa"] + win / 2, 1, t["y"]) for t in part if t["xa"] > L + 0.08 * span]
+    )
     if not ev:
         return None
     groups = [[ev[0]]]
@@ -262,14 +281,20 @@ def col_struct(B, R, win_mm=20.0, step_mm=5.0, link_mm=1.5, min_len_mm=30.0):
             groups[-1].append(e)
         else:
             groups.append([e])
+
     # a boundary has a track ending AND a track starting
     def _same(g):
         """Tracks that end at the boundary and restart at the SAME height (± 2 mm) on the other
         side: the row was only interrupted (pulse, label), it did not change height."""
-        e0 = [y for _, k, y in g if k == 0]; e1 = [y for _, k, y in g if k == 1]
+        e0 = [y for _, k, y in g if k == 0]
+        e1 = [y for _, k, y in g if k == 1]
         return sum(1 for y in e0 if e1 and min(abs(y - z) for z in e1) <= 2 * R), min(len(e0), len(e1))
-    cand = [(float(np.median([e[0] for e in g])), len(g), _same(g)) for g in groups
-            if len(g) >= 2 and any(e[1] == 0 for e in g) and any(e[1] == 1 for e in g)]
+
+    cand = [
+        (float(np.median([e[0] for e in g])), len(g), _same(g))
+        for g in groups
+        if len(g) >= 2 and any(e[1] == 0 for e in g) and any(e[1] == 1 for e in g)
+    ]
     if not cand or len(cand) > 5:
         return None
     # the columns of an ECG have the same width: keep the boundary set (1 or 3: two or four
@@ -277,6 +302,7 @@ def col_struct(B, R, win_mm=20.0, step_mm=5.0, link_mm=1.5, min_len_mm=30.0):
     # A track that changes height in the middle of a lead (ST, wide T wave) gives a misplaced
     # "boundary", and cutting there slices the trace
     from itertools import combinations
+
     best = None
     for k in (1, 3):
         for sub in combinations(cand, k):
@@ -286,8 +312,13 @@ def col_struct(B, R, win_mm=20.0, step_mm=5.0, link_mm=1.5, min_len_mm=30.0):
                 continue
             key = (sum(z[1] for z in sub), k)
             if best is None or key > best[0]:
-                best = (key, [z[0] for z in sub], max(z[1] for z in sub),
-                        sum(z[2][0] for z in sub), sum(z[2][1] for z in sub))
+                best = (
+                    key,
+                    [z[0] for z in sub],
+                    max(z[1] for z in sub),
+                    sum(z[2][0] for z in sub),
+                    sum(z[2][1] for z in sub),
+                )
     if best is None:
         return None
     cuts = best[1]
@@ -300,7 +331,8 @@ def col_struct(B, R, win_mm=20.0, step_mm=5.0, link_mm=1.5, min_len_mm=30.0):
     if best[2] < max(4, 2 * len(full)):
         return None
     edges = [L] + cuts + [Rr]
-    y_lo = max(0, int(min(t["y"] for t in tr) - 3 * R)); y_hi = min(H, int(max(t["y"] for t in tr) + 3 * R))
+    y_lo = max(0, int(min(t["y"] for t in tr) - 3 * R))
+    y_hi = min(H, int(max(t["y"] for t in tr) + 3 * R))
 
     def rows_of(ca, cb, frac, n=None):
         m = 0.5 * (1.0 - frac) * (cb - ca)
@@ -324,24 +356,26 @@ def col_struct(B, R, win_mm=20.0, step_mm=5.0, link_mm=1.5, min_len_mm=30.0):
     rows_c = [rows_of(edges[i], edges[i + 1], 0.5, n) for i in range(len(edges) - 1)]
     P = np.array(rows_c, float)
     if np.abs(P - np.median(P, 0)[None, :]).max() < 3 * R:
-        return None        # same heights in every column: nothing to realign
+        return None  # same heights in every column: nothing to realign
     cols_c = [(edges[i], edges[i + 1]) for i in range(len(edges) - 1)]
     # fine cut of each boundary: the x where the ink moves from the heights of one column to
     # those of the other (sum, over the rows that change height, of ink in this band minus that one)
     fine = []
     for c in range(len(cols_c) - 1):
-        xc = int(cuts[c]); lo, hi = max(0, int(xc - 1.5 * win)), min(W, int(xc + 1.5 * win))
+        xc = int(cuts[c])
+        lo, hi = max(0, int(xc - 1.5 * win)), min(W, int(xc + 1.5 * win))
         sc = np.zeros(hi - lo)
         hb = int(1.0 * R)
         for i in range(n):
             y1, y2 = int(P[c, i]), int(P[c + 1, i])
             if abs(y1 - y2) < 2.5 * R:
                 continue
-            a_ = B[max(0, y1 - hb):y1 + hb + 1, lo:hi].any(0).astype(float)
-            b_ = B[max(0, y2 - hb):y2 + hb + 1, lo:hi].any(0).astype(float)
+            a_ = B[max(0, y1 - hb) : y1 + hb + 1, lo:hi].any(0).astype(float)
+            b_ = B[max(0, y2 - hb) : y2 + hb + 1, lo:hi].any(0).astype(float)
             sc += a_ - b_
         if not sc.any():
-            fine.append(xc); continue
+            fine.append(xc)
+            continue
         # cut k maximizes sum(sc[:k]) - sum(sc[k:])
         cs = np.cumsum(sc)
         obj = 2 * np.r_[0.0, cs] - cs[-1]
@@ -361,6 +395,7 @@ def _fits_plain_rows(B, R, P):
     """The usual rows (projection of the whole page) are already within 40% of the row step
     of every column: no realignment needed."""
     from .extract import find_rows
+
     pk0 = np.asarray(find_rows(B, R)[0], float)
     if len(pk0) != P.shape[1] or len(pk0) < 2:
         return False
@@ -407,7 +442,7 @@ def col_align(rect, pap, D, B, R):
             pks = _keep_trace_rows(B, R, cols, [_col_rows(B, R, a, b) for a, b in cols], lr)
         if cols is None:
             return None
-        P = np.array(pks, float)              # (columns, rows)
+        P = np.array(pks, float)  # (columns, rows)
         ref = np.median(P, 0)
         dl = ref[None, :] - P
         sp = float(np.median(np.diff(ref)))
@@ -419,7 +454,7 @@ def col_align(rect, pap, D, B, R):
             # each column with its own spacing: the bands go to new stacked heights
             # (as with tracks), instead of the median across columns
             return cols, P, how + "+stacked"
-        if np.abs(dl).max() > 1.5 * sp:       # shift larger than one row: doubtful matching
+        if np.abs(dl).max() > 1.5 * sp:  # shift larger than one row: doubtful matching
             return None
         return cols, P, how
 
@@ -445,7 +480,7 @@ def col_align(rect, pap, D, B, R):
         return cols, P, "tracks"
 
     got = None
-    for f in ((_tracks, _plain) if STRUCT_FIRST[0] else (_plain, _tracks)):
+    for f in (_tracks, _plain) if STRUCT_FIRST[0] else (_plain, _tracks):
         got = f()
         if got is not None:
             break
@@ -464,8 +499,10 @@ def col_align(rect, pap, D, B, R):
         ref = np.concatenate([[float(np.median(P[:, 0]))], float(np.median(P[:, 0])) + np.cumsum(gaps_)])
         H2 = int(max(H, ref[-1] + np.max(H - P[:, -1]) + 1))
     dl = ref[None, :] - P
-    rect2 = np.full((H2,) + rect.shape[1:], 255, rect.dtype); pap2 = np.zeros((H2, W), pap.dtype)
-    D2 = np.zeros((H2, W), D.dtype); B2 = np.zeros((H2, W), B.dtype)
+    rect2 = np.full((H2,) + rect.shape[1:], 255, rect.dtype)
+    pap2 = np.zeros((H2, W), pap.dtype)
+    D2 = np.zeros((H2, W), D.dtype)
+    B2 = np.zeros((H2, W), B.dtype)
     for c, (xa, xb) in enumerate(cols):
         p = P[c]
         bounds = [0] + [int(0.5 * (p[i] + p[i + 1])) for i in range(n - 1)] + [H]

@@ -14,6 +14,7 @@ The summary also reports the official Kaggle metric (benchmarks/metrics.py) per 
 12 lead cuts, cross-correlation alignment of +-0.2 s, powers summed over the leads, linear mean
 over images, then dB; a lead not read is submitted as zeros.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,6 +40,7 @@ def _apply_flags(spec: str):
     """Ablation switches "module.FLAG=value;..." (1-element lists in ecgdig.*), to compare
     variants on the whole database without changing the code."""
     import importlib
+
     for it in [x.strip() for x in spec.split(";") if x.strip()]:
         mod, rest = it.split(".", 1)
         var, val = rest.split("=", 1)
@@ -48,11 +50,12 @@ def _apply_flags(spec: str):
 # printed format of each page (metadata columns) -> ecgdig library layout, for the layout oracle
 def oracle_layout(fmt, n_pages, page, n_cols, n_rows, n_rhythm):
     if n_pages == 1:
-        return {"12x1": "12x1", "3x4": "3x4", "3x4+1R": "3x4+1", "3x4+3R": "3x4+3",
-                "6x2": "6x2", "6x2+1R": "6x2+1"}[fmt]
+        return {"12x1": "12x1", "3x4": "3x4", "3x4+1R": "3x4+1", "3x4+3R": "3x4+3", "6x2": "6x2", "6x2+1R": "6x2+1"}[
+            fmt
+        ]
     if fmt == "6x2":
         return ["6x1-limb", "6x1-prec"][page]
-    if fmt == "3x4" and n_cols == 2:   # 3x2 per page: I-III + aVR-aVF, then V1-V3 + V4-V6
+    if fmt == "3x4" and n_cols == 2:  # 3x2 per page: I-III + aVR-aVF, then V1-V3 + V4-V6
         return [[["I", "aVR"], ["II", "aVL"], ["III", "aVF"]], [["V1", "V4"], ["V2", "V5"], ["V3", "V6"]]][page]
     if fmt == "3x4" and n_cols == 1:
         return ["3x1-limb", "3x1-aug", "3x1-v13", "3x1-v46"][page]
@@ -73,20 +76,35 @@ def _diag(r, R_MM=10.0):
     cs = r.get("col_struct") or {}
     q = (r.get("quality") or {}).get("page") or {}
     f = lambda v: None if v is None else round(float(v), 3)
-    return dict(rows_found=r.get("rows_found"), rows=len(it.get("rows", [])),
-                # rows are in the rectified frame (Config.R px/mm)
-                rows_y_mm=[round(y / R_MM, 1) for y in it.get("rows", [])],
-                layout_rows=[len(x) for x in r.get("layout_rows", [])],
-                ranking=li.get("ranking"), confidence=f(li.get("confidence")), warning=li.get("warning"),
-                parts={k: f(v) for k, v in (li.get("parts") or {}).items() if isinstance(v, (int, float))},
-                dropped=li.get("dropped"), col_how=cs.get("how"), n_cols=len(cs.get("cols") or []) or None,
-                rotation=r.get("rotation"), pulses=r.get("pulses_found"), pulses_right=r.get("pulses_right"),
-                speed=r.get("speed_mm_per_s"), speed_src=r.get("speed_source"), duration=f(r.get("duration_s")),
-                gain=f(r.get("gain_mm_per_mv")), ppmm=f(r.get("ppmm")), angle=f(r.get("angle")),
-                pulses_ratio=f(q.get("pulses_ratio")),
-                hscale=f(r.get("horizontal_scale")), duration_assumed=r.get("duration_assumed"),
-                grid_res_mm=f(r.get("grid_residual_mm")), grid_res_cell_mm=f(r.get("grid_residual_cell_mm")),
-                hybrid={k: v for k, v in (r.get("hybrid") or {}).items() if k != "errors"} or None)
+    return dict(
+        rows_found=r.get("rows_found"),
+        rows=len(it.get("rows", [])),
+        # rows are in the rectified frame (Config.R px/mm)
+        rows_y_mm=[round(y / R_MM, 1) for y in it.get("rows", [])],
+        layout_rows=[len(x) for x in r.get("layout_rows", [])],
+        ranking=li.get("ranking"),
+        confidence=f(li.get("confidence")),
+        warning=li.get("warning"),
+        parts={k: f(v) for k, v in (li.get("parts") or {}).items() if isinstance(v, (int, float))},
+        dropped=li.get("dropped"),
+        col_how=cs.get("how"),
+        n_cols=len(cs.get("cols") or []) or None,
+        rotation=r.get("rotation"),
+        pulses=r.get("pulses_found"),
+        pulses_right=r.get("pulses_right"),
+        speed=r.get("speed_mm_per_s"),
+        speed_src=r.get("speed_source"),
+        duration=f(r.get("duration_s")),
+        gain=f(r.get("gain_mm_per_mv")),
+        ppmm=f(r.get("ppmm")),
+        angle=f(r.get("angle")),
+        pulses_ratio=f(q.get("pulses_ratio")),
+        hscale=f(r.get("horizontal_scale")),
+        duration_assumed=r.get("duration_assumed"),
+        grid_res_mm=f(r.get("grid_residual_mm")),
+        grid_res_cell_mm=f(r.get("grid_residual_cell_mm")),
+        hybrid={k: v for k, v in (r.get("hybrid") or {}).items() if k != "errors"} or None,
+    )
 
 
 def _limit_memory():
@@ -96,37 +114,52 @@ def _limit_memory():
     mb = int(os.environ.get("ECGDIG_MEM_LIMIT_MB", "0") or 0)
     if mb > 0:
         import resource
+
         resource.setrlimit(resource.RLIMIT_DATA, (mb << 20, mb << 20))
 
 
 def _digitize(job):
     path, cfg_kw = job
     import warnings
+
     warnings.filterwarnings("ignore")
-    from ecgdig import Config, digitize
     import signal
+
+    from ecgdig import Config, digitize
+
     _apply_flags(os.environ.get("ECGDIG_FLAGS", ""))
 
     def _alarm(*_):
         raise TimeoutError("timed out")
+
     signal.signal(signal.SIGALRM, _alarm)
     signal.alarm(int(os.environ.get("PM_TIMEOUT", "300")))
     t0 = time.time()
     try:
         ext = os.environ.get("ECGDIG_EXTERNAL")
-        if ext:   # readings of another digitizer (benchmarks/topsol), scored exactly like ecgdig's
+        if ext:  # readings of another digitizer (benchmarks/topsol), scored exactly like ecgdig's
             p_ = Path(path)
             d_ = np.load(Path(ext) / f"{p_.parent.name}__{p_.stem}.npz", allow_pickle=True)
             r = dict(leads=list(d_["leads"]), signals=d_["signals"], per_segment={}, layout=str(d_["layout"]))
         else:
             r = digitize(path, Config(**cfg_kw), return_debug=True)
         signal.alarm(0)
-        out = dict(ok=True, leads=r["leads"], signals=r["signals"].astype(np.float32),
-                   seg={k: [np.nonzero(np.isfinite(m))[0][[0, -1]] if np.isfinite(m).any() else None for m in v]
-                        for k, v in r.get("per_segment", {}).items()},
-                   layout=r.get("layout"), quality=r.get("quality"), sec=time.time() - t0,
-                   diag=_diag(r, float(cfg_kw.get("R", 10.0))), select=r.get("page_select"), dewarp=r.get("dewarp_select"),
-                   restore=r.get("restore"))
+        out = dict(
+            ok=True,
+            leads=r["leads"],
+            signals=r["signals"].astype(np.float32),
+            seg={
+                k: [np.nonzero(np.isfinite(m))[0][[0, -1]] if np.isfinite(m).any() else None for m in v]
+                for k, v in r.get("per_segment", {}).items()
+            },
+            layout=r.get("layout"),
+            quality=r.get("quality"),
+            sec=time.time() - t0,
+            diag=_diag(r, float(cfg_kw.get("R", 10.0))),
+            select=r.get("page_select"),
+            dewarp=r.get("dewarp_select"),
+            restore=r.get("restore"),
+        )
     except Exception as e:  # noqa: BLE001
         out = dict(ok=False, err=f"{type(e).__name__}: {e}", sec=time.time() - t0)
     signal.alarm(0)
@@ -137,6 +170,7 @@ def _run_all(jobs, n, cache: Path, root: Path):
     """Run with a per-image cache (resumable) and survive a killed process (memory)."""
     import pickle
     from concurrent.futures.process import BrokenProcessPool
+
     cache.mkdir(parents=True, exist_ok=True)
 
     def key(p):
@@ -153,10 +187,11 @@ def _run_all(jobs, n, cache: Path, root: Path):
     # pod at a load of 3-5). Processes are recycled by starting a new executor every n*4
     # submissions (max_tasks_per_child hangs on Python 3.11); the old one finishes its images.
     # Each image has a deadline; past it the image is a failure and its executor is killed.
-    from concurrent.futures import wait, FIRST_COMPLETED
+    from concurrent.futures import FIRST_COMPLETED, wait
+
     per_img = float(os.environ.get("ECGDIG_IMG_TIMEOUT", "900"))
     todo = list(todo)
-    execs, futs, broken = [], {}, []          # futs: future -> (job, executor, start time)
+    execs, futs, broken = [], {}, []  # futs: future -> (job, executor, start time)
     cur, n_cur = None, 0
 
     def finish(path, o):
@@ -172,17 +207,25 @@ def _run_all(jobs, n, cache: Path, root: Path):
         if now - t_log > 60:
             k = len(res) - n_done0
             eta = (total - k) * (now - t_start) / k / 60 if k else float("nan")
-            try:   # memory and the images in flight: a runner killed for memory shows the culprit
+            try:  # memory and the images in flight: a runner killed for memory shows the culprit
                 mem = os.popen("free -m | awk '/Mem:/{print $3\"/\"$2}'").read().strip()
             except Exception:  # noqa: BLE001
                 mem = "?"
             fl = ",".join(os.path.basename(v[0][0]) + f"@{now - v[2]:.0f}s" for v in futs.values())
-            print(f"eval progress: {k} of {total} images, {now - t_start:.0f} s, ETA {eta:.0f} min, "
-                  f"mem {mem} MB, in flight: {fl}", file=sys.stderr, flush=True)
+            print(
+                f"eval progress: {k} of {total} images, {now - t_start:.0f} s, ETA {eta:.0f} min, "
+                f"mem {mem} MB, in flight: {fl}",
+                file=sys.stderr,
+                flush=True,
+            )
             t_log = now
         if deadline and now > deadline:
-            print(f"deadline reached: {len(res) - n_done0} of {total} images read, "
-                  f"{len(todo) + len(futs)} not read (left out of the results)", file=sys.stderr, flush=True)
+            print(
+                f"deadline reached: {len(res) - n_done0} of {total} images read, "
+                f"{len(todo) + len(futs)} not read (left out of the results)",
+                file=sys.stderr,
+                flush=True,
+            )
             for ex in execs:
                 for pr in list(getattr(ex, "_processes", {}).values()):
                     pr.kill()
@@ -195,7 +238,7 @@ def _run_all(jobs, n, cache: Path, root: Path):
             j = todo.pop(0)
             try:
                 futs[cur.submit(_digitize, j)] = (j, cur, time.time())
-            except BrokenProcessPool:   # a child of this executor died: start a new one
+            except BrokenProcessPool:  # a child of this executor died: start a new one
                 todo.insert(0, j)
                 cur = None
                 continue
@@ -260,14 +303,15 @@ def _best_shift(g, F, a, span=0):
     """g: ground-truth cut; F: predicted signal (whole page); a: start of the cut in the
     prediction; span: how much longer the predicted strip is than the cut (10 s strip with a
     2.5 s cut: the cut may be anywhere in it)."""
-    n = len(g); best = None
+    n = len(g)
+    best = None
     for s in range(-MAXS, MAXS + max(0, span) + 1, 2):
         i0 = a + s
         p = np.full(n, np.nan)
         lo, hi = max(0, i0), min(len(F), i0 + n)
         if hi - lo < n // 2:
             continue
-        p[lo - i0:hi - i0] = F[lo:hi]
+        p[lo - i0 : hi - i0] = F[lo:hi]
         m = np.isfinite(p)
         if m.sum() < n // 2:
             continue
@@ -282,10 +326,13 @@ def _best_shift(g, F, a, span=0):
     # refine with step 1
     c0, s0, _ = best
     for s in (s0 - 1, s0 + 1):
-        i0 = a + s; p = np.full(n, np.nan); lo, hi = max(0, i0), min(len(F), i0 + n)
+        i0 = a + s
+        p = np.full(n, np.nan)
+        lo, hi = max(0, i0), min(len(F), i0 + n)
         if hi - lo < n // 2:
             continue
-        p[lo - i0:hi - i0] = F[lo:hi]; m = np.isfinite(p)
+        p[lo - i0 : hi - i0] = F[lo:hi]
+        m = np.isfinite(p)
         if m.sum() < n // 2 or p[m].std() < 1e-9:
             continue
         c = np.corrcoef(g[m], p[m])[0, 1]
@@ -300,18 +347,19 @@ def _kaggle_powers(g, F=None, a=0):
     cross-correlation (+-0.2 s) and vertical offset (benchmarks/metrics.py)."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import metrics as MT
+
     n = len(g)
     p = np.zeros(n)
     if F is not None:
         lo, hi = max(0, a), min(len(F), a + n)
         if hi > lo:
-            p[lo - a:hi - a] = F[lo:hi]
+            p[lo - a : hi - a] = F[lo:hi]
     p = np.nan_to_num(p, nan=0.0, posinf=0.0, neginf=0.0)
-    p[np.abs(p) > 1e3] = 0.0            # a runaway value (no ECG has 1 V) would overflow the correlation
+    p[np.abs(p) > 1e3] = 0.0  # a runaway value (no ECG has 1 V) would overflow the correlation
     g = np.nan_to_num(np.asarray(g, np.float64), nan=0.0)
     try:
         al = MT.align_signals(g, p, int(FS * MT.MAX_TIME_SHIFT))
-    except ValueError:                  # degenerate correlation: score as a missing lead
+    except ValueError:  # degenerate correlation: score as a missing lead
         al = np.zeros(n)
     ps, pn = MT.compute_power(g, al)
     return float(ps), float(pn)
@@ -349,7 +397,8 @@ def evaluate_ecg(gt, rh, pages):
         kag[name] = _kaggle_powers(g, *best_src) if best_src else _kaggle_powers(g)
     rhy = []
     for k in range(rh.shape[1]):
-        g = rh[:, k].astype(float); best = None
+        g = rh[:, k].astype(float)
+        best = None
         for pg in pages:
             if not pg.get("ok"):
                 continue
@@ -379,10 +428,14 @@ def main():
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--config", action="append", default=[])
     ap.add_argument("--rescore", action="store_true", help="only recompute the metrics from the cache")
-    ap.add_argument("--oracle-layout", action="store_true",
-                    help="force the printed layout of each page (ceiling of reading the format right)")
+    ap.add_argument(
+        "--oracle-layout",
+        action="store_true",
+        help="force the printed layout of each page (ceiling of reading the format right)",
+    )
     a = ap.parse_args()
     import pandas as pd
+
     cfg = {}
     for kv in a.config:
         k, v = kv.split("=", 1)
@@ -393,7 +446,7 @@ def main():
     m = pd.read_csv(a.meta)
     if a.list is not None:
         lst = pd.read_csv(a.list) if a.list.stat().st_size > 0 else pd.DataFrame()
-        if lst.empty:   # an empty shard (e.g. id_parity leaves some shards without ECGs)
+        if lst.empty:  # an empty shard (e.g. id_parity leaves some shards without ECGs)
             print("no images in the list: nothing to evaluate", flush=True)
             (a.out).mkdir(parents=True, exist_ok=True)
             (a.out / "results.json").write_text(json.dumps(dict(config=cfg, rows=[])))
@@ -402,14 +455,27 @@ def main():
         m = m[m["Image relative path"].isin(sel)]
     m = m[[(a.root / p).exists() for p in m["Image relative path"]]]
     a.out.mkdir(parents=True, exist_ok=True)
-    L = np.load(a.gt / "leads.npz"); RH = np.load(a.gt / "rhythms.npz")
+    L = np.load(a.gt / "leads.npz")
+    RH = np.load(a.gt / "rhythms.npz")
     if a.rescore:
-        cfg = json.loads((a.out / "results.json").read_text()).get("config", cfg) if (a.out / "results.json").exists() else cfg
+        cfg = (
+            json.loads((a.out / "results.json").read_text()).get("config", cfg)
+            if (a.out / "results.json").exists()
+            else cfg
+        )
     if a.oracle_layout:
-        cols = ["ECG format", "ECG number of pages", "Image page", "ECG number of columns per page",
-                "ECG number of rows per page", "ECG number of rhythm leads"]
-        jobs = [(str(a.root / p), dict(cfg, layout=oracle_layout(*row)))
-                for p, row in zip(m["Image relative path"], m[cols].itertuples(index=False))]
+        cols = [
+            "ECG format",
+            "ECG number of pages",
+            "Image page",
+            "ECG number of columns per page",
+            "ECG number of rows per page",
+            "ECG number of rhythm leads",
+        ]
+        jobs = [
+            (str(a.root / p), dict(cfg, layout=oracle_layout(*row)))
+            for p, row in zip(m["Image relative path"], m[cols].itertuples(index=False))
+        ]
     else:
         jobs = [(str(a.root / p), cfg) for p in m["Image relative path"]]
     res = _run_all(jobs, a.jobs, a.out / "cache", a.root)
@@ -417,23 +483,37 @@ def main():
     m["scen"] = m["Image relative path"].str.split("/").str[0]
     missing = 0
     for (scen, ecg, iid), g in m.groupby(["scen", "ECG ID", "Image ID"]):
-        if any(p not in res for p in g["Image relative path"]):   # not read before the deadline
+        if any(p not in res for p in g["Image relative path"]):  # not read before the deadline
             missing += 1
             continue
         pages = [res[p] for p in g["Image relative path"]]
         per, rhy = evaluate_ecg(L[ecg], RH[ecg], pages)
-        rows.append(dict(scenario=scen, ecg=ecg, image_id=int(iid), format=g["ECG format"].iloc[0],
-                         pages=len(pages), ok=all(p.get("ok") for p in pages),
-                         layout=[p.get("layout") for p in pages], sec=sum(p.get("sec", 0) for p in pages),
-                         leads=per, rhythms=rhy, err=[p.get("err") for p in pages if not p.get("ok")],
-                         diag=[p.get("diag") for p in pages],
-                         select=[p.get("select") for p in pages],
-                         dewarp=[p.get("dewarp") for p in pages],
-                         lead_quality=[_lead_quality(p) for p in pages],
-                         restore=[p.get("restore") for p in pages]))
+        rows.append(
+            dict(
+                scenario=scen,
+                ecg=ecg,
+                image_id=int(iid),
+                format=g["ECG format"].iloc[0],
+                pages=len(pages),
+                ok=all(p.get("ok") for p in pages),
+                layout=[p.get("layout") for p in pages],
+                sec=sum(p.get("sec", 0) for p in pages),
+                leads=per,
+                rhythms=rhy,
+                err=[p.get("err") for p in pages if not p.get("ok")],
+                diag=[p.get("diag") for p in pages],
+                select=[p.get("select") for p in pages],
+                dewarp=[p.get("dewarp") for p in pages],
+                lead_quality=[_lead_quality(p) for p in pages],
+                restore=[p.get("restore") for p in pages],
+            )
+        )
     if missing:
-        print(f"PARTIAL: {len(rows)} of {len(rows) + missing} ECGs evaluated (deadline); the rest are "
-              f"left out, not counted as failures", flush=True)
+        print(
+            f"PARTIAL: {len(rows)} of {len(rows) + missing} ECGs evaluated (deadline); the rest are "
+            f"left out, not counted as failures",
+            flush=True,
+        )
     (a.out / "results.json").write_text(json.dumps(dict(config=cfg, rows=rows, not_read=missing), default=float))
     summarize(rows, a.out)
 
@@ -442,10 +522,11 @@ def summarize(rows, out: Path | None = None):
     """Means per scenario and overall (failure = 0 dB / PCC 0)."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import metrics as MT
+
     agg = defaultdict(lambda: defaultdict(list))
     for r in rows:
         kp = r["leads"].get("_kaggle")
-        if kp:   # Kaggle metric: powers summed over the 12 leads -> one linear SNR per ECG image
+        if kp:  # Kaggle metric: powers summed over the 12 leads -> one linear SNR per ECG image
             lin = MT.compute_snr(sum(v[0] for v in kp.values()), sum(v[1] for v in kp.values()))
             for key in ("ALL", r["scenario"]):
                 agg[key]["kag"].append(lin)
@@ -456,20 +537,30 @@ def summarize(rows, out: Path | None = None):
                 agg[key]["pcc"].append(mt["pcc"] if mt else 0.0)
                 agg[key]["fail"].append(mt is None)
                 if mt:
-                    agg[key]["snr_ok"].append(mt["snr"]); agg[key]["rmse_ok"].append(mt["rmse"])
-    lines = ["| scenario | ECGs | SNR (dB) | PCC | failure | SNR without failures | RMSE without failures (mV) | Kaggle score (dB) |",
-             "|---|---|---|---|---|---|---|---|"]
+                    agg[key]["snr_ok"].append(mt["snr"])
+                    agg[key]["rmse_ok"].append(mt["rmse"])
+    lines = [
+        "| scenario | ECGs | SNR (dB) | PCC | failure | SNR without failures | RMSE without failures (mV) | Kaggle score (dB) |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
     keys = ["ALL"] + sorted(k for k in agg if k != "ALL")
     summ = {}
     for k in keys:
         d = agg[k]
-        s = dict(n=len(d["snr"]) // 12, snr=float(np.mean(d["snr"])), pcc=float(np.mean(d["pcc"])),
-                 fail=float(np.mean(d["fail"])), snr_ok=float(np.mean(d["snr_ok"])) if d["snr_ok"] else 0.0,
-                 rmse_ok=float(np.mean(d["rmse_ok"])) if d["rmse_ok"] else float("nan"),
-                 kaggle=MT.kaggle_score(d["kag"]) if d["kag"] else float("nan"))
+        s = dict(
+            n=len(d["snr"]) // 12,
+            snr=float(np.mean(d["snr"])),
+            pcc=float(np.mean(d["pcc"])),
+            fail=float(np.mean(d["fail"])),
+            snr_ok=float(np.mean(d["snr_ok"])) if d["snr_ok"] else 0.0,
+            rmse_ok=float(np.mean(d["rmse_ok"])) if d["rmse_ok"] else float("nan"),
+            kaggle=MT.kaggle_score(d["kag"]) if d["kag"] else float("nan"),
+        )
         summ[k] = s
-        lines.append(f"| {k} | {s['n']} | {s['snr']:.2f} | {s['pcc']:.3f} | {100 * s['fail']:.1f}% | {s['snr_ok']:.2f} | "
-                     f"{s['rmse_ok']:.3f} | {s['kaggle']:.2f} |")
+        lines.append(
+            f"| {k} | {s['n']} | {s['snr']:.2f} | {s['pcc']:.3f} | {100 * s['fail']:.1f}% | {s['snr_ok']:.2f} | "
+            f"{s['rmse_ok']:.3f} | {s['kaggle']:.2f} |"
+        )
     txt = "\n".join(lines)
     print(txt)
     if out is not None:

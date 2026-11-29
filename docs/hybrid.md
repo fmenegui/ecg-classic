@@ -12,8 +12,9 @@
 
 ```python
 from ecgdig import digitize, Config
-res = digitize("ecg.jpg", Config(ink_model="trace_seg.onnx"))   # hybrid="select" by default
-res["hybrid"]   # {"chosen": "model" | "classical", "score_classical": ..., "score_model": ..., ...}
+
+res = digitize("ecg.jpg", Config(ink_model="trace_seg.onnx"))  # hybrid="select" by default
+res["hybrid"]  # {"chosen": "model" | "classical", "score_classical": ..., "score_model": ..., ...}
 ```
 
 - `hybrid="select"` (default with a model): the page is read twice, with the classical ink map and with the network's, and the reading with the better internal quality is kept. The score uses no ground truth: page quality (coverage × beat repetition × layout confidence) plus the Einthoven/Goldberger closure of the chosen layout (`digitize._reading_score`). Reading twice doubles the time.

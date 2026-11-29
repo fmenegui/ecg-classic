@@ -4,6 +4,7 @@
 
 Data: hybrid/gen.py, generated on the fly (no PhysioNet/Kaggle image).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,8 +27,14 @@ from gen import sample  # noqa: E402
 class Block(nn.Module):
     def __init__(self, a, b):
         super().__init__()
-        self.c = nn.Sequential(nn.Conv2d(a, b, 3, padding=1, bias=False), nn.BatchNorm2d(b), nn.ReLU(inplace=True),
-                               nn.Conv2d(b, b, 3, padding=1, bias=False), nn.BatchNorm2d(b), nn.ReLU(inplace=True))
+        self.c = nn.Sequential(
+            nn.Conv2d(a, b, 3, padding=1, bias=False),
+            nn.BatchNorm2d(b),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(b, b, 3, padding=1, bias=False),
+            nn.BatchNorm2d(b),
+            nn.ReLU(inplace=True),
+        )
 
     def forward(self, x):
         return self.c(x)
@@ -41,7 +48,8 @@ class UNet(nn.Module):
         self.e = nn.ModuleList()
         a = 3
         for c in ch:
-            self.e.append(Block(a, c)); a = c
+            self.e.append(Block(a, c))
+            a = c
         self.d = nn.ModuleList()
         for i in range(len(ch) - 1, 0, -1):
             self.d.append(Block(ch[i] + ch[i - 1], ch[i - 1]))
@@ -99,8 +107,9 @@ def main():
         net.load_state_dict(torch.load(a.init, map_location="cpu"))
         print("continuing from", a.init, flush=True)
     print("parameters", sum(p.numel() for p in net.parameters()), flush=True)
-    dl = torch.utils.data.DataLoader(Stream(a.size, 1234), batch_size=a.batch, num_workers=a.workers,
-                                     persistent_workers=a.workers > 0)
+    dl = torch.utils.data.DataLoader(
+        Stream(a.size, 1234), batch_size=a.batch, num_workers=a.workers, persistent_workers=a.workers > 0
+    )
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-4)
     import math
 
@@ -108,8 +117,10 @@ def main():
         if frac < 0.03:
             return a.lr * frac / 0.03
         return a.lr * 0.5 * (1 + math.cos(math.pi * min(1.0, (frac - 0.03) / 0.97))) + 1e-5
+
     pos_w = torch.tensor(3.0)
-    t0 = time.time(); log = []
+    t0 = time.time()
+    log = []
     it = iter(dl)
     for step in range(1, a.steps + 1):
         frac = step / a.steps
@@ -120,7 +131,9 @@ def main():
         x, y = next(it)
         logit = net(x)
         loss = F.binary_cross_entropy_with_logits(logit, y, pos_weight=pos_w) + dice_loss(logit, y)
-        opt.zero_grad(); loss.backward(); opt.step()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
         if step % 50 == 0:
             el = time.time() - t0
             log.append(dict(step=step, loss=float(loss), sec=round(el, 1)))
@@ -133,9 +146,16 @@ def main():
     torch.save(net.state_dict(), a.out / "unet.pt")
     net.eval()
     dummy = torch.zeros(1, 3, 256, 256)
-    torch.onnx.export(net, dummy, a.out / "trace_seg.onnx", input_names=["x"], output_names=["logit"],
-                      dynamic_axes={"x": {0: "n", 2: "h", 3: "w"}, "logit": {0: "n", 2: "h", 3: "w"}},
-                      opset_version=17, dynamo=False)
+    torch.onnx.export(
+        net,
+        dummy,
+        a.out / "trace_seg.onnx",
+        input_names=["x"],
+        output_names=["logit"],
+        dynamic_axes={"x": {0: "n", 2: "h", 3: "w"}, "logit": {0: "n", 2: "h", 3: "w"}},
+        opset_version=17,
+        dynamo=False,
+    )
     (a.out / "train_log.json").write_text(json.dumps(log))
     print("ok", a.out / "trace_seg.onnx", flush=True)
 

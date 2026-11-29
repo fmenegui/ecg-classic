@@ -24,6 +24,7 @@ worst 20% raises the SNR of the accepted leads from 8.7 to 9.8 dB and still lets
 leads through): most of the garbage comes from a swapped layout, where each trace is a
 well-formed ECG with the wrong name. `Config(refuse_below=...)` exists but is off.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -57,6 +58,7 @@ def _page_beats(sig: np.ndarray, fs: int):
             E[i] = np.clip(e / s, 0, 1)
     cnt = np.isfinite(E).sum(0)
     import warnings
+
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         prof = np.where(cnt >= 2, np.nanmedian(E, axis=0), np.where(cnt == 1, np.nanmax(E, axis=0), 0.0))
@@ -72,7 +74,7 @@ def _page_beats(sig: np.ndarray, fs: int):
             break
         if not taken[j]:
             beats.append(int(j))
-            taken[max(0, j - gap):j + gap + 1] = True
+            taken[max(0, j - gap) : j + gap + 1] = True
     return np.array(sorted(beats), int), prof
 
 
@@ -105,7 +107,7 @@ def lead_quality(v: np.ndarray, fs: int, beats: np.ndarray, others_prof: np.ndar
     near = np.zeros(len(x), bool)
     bs = [int(t) for t in beats if a - w <= t < b + w]
     for t in bs:
-        near[max(0, t - w):t + w + 1] = True
+        near[max(0, t - w) : t + w + 1] = True
     fin = np.isfinite(e)
     if bs and (fin & near).sum() > 5 and (fin & ~near).sum() > 5:
         tot = float(e[fin].sum())
@@ -115,7 +117,7 @@ def lead_quality(v: np.ndarray, fs: int, beats: np.ndarray, others_prof: np.ndar
         out["beat_sync"] = float(np.clip((frac_e - frac_t) / max(1e-6, 1.0 - frac_t), 0.0, 1.0))
     # repetition: correlation of each beat with the median beat of the stretch
     h = int(0.12 * fs)
-    cuts = [x[t - h:t + h] for t in bs if t - h >= a and t + h <= b]
+    cuts = [x[t - h : t + h] for t in bs if t - h >= a and t + h <= b]
     cuts = [c - np.nanmedian(c) for c in cuts if np.isfinite(c).mean() > 0.9]
     if len(cuts) >= 2:
         M = np.vstack([np.nan_to_num(c) for c in cuts])
@@ -135,9 +137,9 @@ def _combine(q: dict, limb_rel: float | None) -> float:
     (AUC 0.72), without saturating (saturating at 1 ties almost everything and hurts ranking).
     QRS energy (AUC 0.59), steps (0.55) and the limb residual (0.74, but it only exists for
     half the leads and mixing it in dropped the whole to 0.63) stay in the report only."""
-    s = float(np.clip((q["coverage"] - 0.5) / 0.4, 0.0, 1.0))     # < 50% covered scores 0; >= 90% scores 1
+    s = float(np.clip((q["coverage"] - 0.5) / 0.4, 0.0, 1.0))  # < 50% covered scores 0; >= 90% scores 1
     rep = q["repeat"]
-    s *= float(np.clip(rep, 0.05, 1.0)) if np.isfinite(rep) else 0.8   # fewer than 2 beats in the stretch: neutral
+    s *= float(np.clip(rep, 0.05, 1.0)) if np.isfinite(rep) else 0.8  # fewer than 2 beats in the stretch: neutral
     if q["p2p"] < 0.05 or q["p2p"] > 8.0:
         s *= 0.3
     return float(s)
@@ -158,7 +160,7 @@ def assess(sig: np.ndarray, leads: list, fs: int, prefusion: np.ndarray | None =
             if m.sum() >= 0.2 * fs:
                 r = sum(c * X[k, m] for k, c in enumerate(coef))
                 den = float(np.sqrt(np.mean(X[:, m] ** 2)))
-                rel = float(np.sqrt(np.mean(r ** 2)) / max(den, 1e-6))
+                rel = float(np.sqrt(np.mean(r**2)) / max(den, 1e-6))
                 for l in trio:
                     limb_rel[l] = rel
     out = {}

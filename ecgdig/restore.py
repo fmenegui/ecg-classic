@@ -4,6 +4,7 @@
 blur measured on the page itself, after an upscale of very small pages. Only appearance is
 restored: no geometry, nothing filled in. Sharp pages of normal size come back unchanged.
 A path to an ONNX restorer (hybrid/train_restore.py) runs that network instead, tile by tile."""
+
 from __future__ import annotations
 
 import math
@@ -11,8 +12,8 @@ import math
 import cv2
 import numpy as np
 
-SIGMA_ON = 2.0       # px: blur measured above this is deconvolved
-MIN_SIDE = 1600      # px: pages whose longer side is below this are upscaled first
+SIGMA_ON = 2.0  # px: blur measured above this is deconvolved
+MIN_SIDE = 1600  # px: pages whose longer side is below this are upscaled first
 TARGET_SIDE = 2400
 
 
@@ -38,6 +39,7 @@ def _wiener(ch: np.ndarray, sigma: float, k: float) -> np.ndarray:
     numpy's complex128 FFT of a 6,960 x 4,640 padded page needed ~0.5 GB per array and broke the
     7 GB per-image cap on PM-ECG-ID's padding pages (Nov 28, 134 pages failed)."""
     from scipy import fft as sfft
+
     H, W = ch.shape
     pad = int(3 * sigma) + 4
     x = cv2.copyMakeBorder(np.ascontiguousarray(ch, dtype=np.float32), pad, pad, pad, pad, cv2.BORDER_REFLECT)
@@ -45,13 +47,13 @@ def _wiener(ch: np.ndarray, sigma: float, k: float) -> np.ndarray:
     fy = np.fft.fftfreq(h).astype(np.float32)[:, None]
     fx = np.fft.rfftfreq(w).astype(np.float32)[None, :]
     G = np.exp(np.float32(-2 * (math.pi * sigma) ** 2) * (fx * fx + fy * fy))
-    G /= (G * G + np.float32(k))
+    G /= G * G + np.float32(k)
     X = sfft.rfft2(x)
     del x
     X *= G
     del G
     y = sfft.irfft2(X, s=(h, w))
-    return y[pad:pad + H, pad:pad + W]
+    return y[pad : pad + H, pad : pad + W]
 
 
 def classical(img: np.ndarray, k: float = 0.1) -> tuple[np.ndarray, dict]:
@@ -80,4 +82,5 @@ def restore(img: np.ndarray, how: str) -> tuple[np.ndarray, dict]:
     if how == "classical":
         return classical(img)
     from .restoremodel import run as _run
+
     return _run(img, how)

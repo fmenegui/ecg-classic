@@ -10,6 +10,7 @@ subsets) are never read here; they remain for evaluation only.
 
     python hybrid/realstrips_build.py --out /workspace/real --max-pages 3000 --workers 10
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,15 +24,21 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parent)); sys.path.insert(0, str(HERE.parent / "benchmarks" / "physionet"))
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parent / "benchmarks" / "physionet"))
 
 # the 15 local evaluation records (same list as benchmarks/compare.py and merge_shards.py). Until
 # Nov 20 this list stopped after 8 ids, so 5 of them (not id % 5 == 0) could become real strips
-LOCAL15 = set(("1257259783,2587667307,3042142152,426433979,994226251,119693645,1449491391,1962423499,"
-               "235672018,2841936136,3574249147,3646789790,3879757040,4050029009,644026427").split(","))
+LOCAL15 = set(
+    (
+        "1257259783,2587667307,3042142152,426433979,994226251,119693645,1449491391,1962423499,"
+        "235672018,2841936136,3574249147,3646789790,3879757040,4050029009,644026427"
+    ).split(",")
+)
 
 
-XUP = [int(os.environ.get("REALSTRIPS_XUP", "1"))]   # labels at the stretched columns (--xup)
+XUP = [int(os.environ.get("REALSTRIPS_XUP", "1"))]  # labels at the stretched columns (--xup)
 
 
 def is_holdout(rid: str) -> bool:
@@ -42,6 +49,7 @@ def _work(args):
     rid, typ, png, csv_bytes, seed = args
     import cv2
     import realstrips as RS
+
     try:
         img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
         G = RS.load_gt(io.BytesIO(csv_bytes))
@@ -56,7 +64,9 @@ def _work(args):
         S = Y.shape[1]
         rows = np.arange(S, dtype=np.float32)[:, None]
         w = Y.sum(1)
-        h = np.where(w > 0.5, (Y * rows[None]).sum(1) / np.maximum(w, 1e-6), np.nan).astype(np.float32 if XUP[0] > 1 else np.float16)
+        h = np.where(w > 0.5, (Y * rows[None]).sum(1) / np.maximum(w, 1e-6), np.nan).astype(
+            np.float32 if XUP[0] > 1 else np.float16
+        )
         return rid, typ, (jp, h), info
     except Exception as e:  # noqa: BLE001
         return rid, typ, None, dict(error=f"{type(e).__name__}: {e}"[:200])
@@ -70,18 +80,28 @@ def main():
     ap.add_argument("--chunk", type=int, default=400, help="strips per chunk file")
     ap.add_argument("--readers", type=int, default=8, help="threads reading pages from the archive")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--xup", type=int, default=1,
-                    help="labels at the columns of strips stretched this many times (train_gpu.py --xup)")
+    ap.add_argument(
+        "--xup",
+        type=int,
+        default=1,
+        help="labels at the columns of strips stretched this many times (train_gpu.py --xup)",
+    )
     ap.add_argument("--wait-hours", type=float, default=2.0, help="keep retrying the archive this long")
-    ap.add_argument("--cache", type=Path, default=None,
-                    help="folder (a persistent volume) keeping finished strip sets by content key; OUT becomes "
-                         "a link to the cached set (reused when complete, built in place otherwise)")
+    ap.add_argument(
+        "--cache",
+        type=Path,
+        default=None,
+        help="folder (a persistent volume) keeping finished strip sets by content key; OUT becomes "
+        "a link to the cached set (reused when complete, built in place otherwise)",
+    )
     a = ap.parse_args()
     XUP[0] = a.xup
-    os.environ["REALSTRIPS_XUP"] = str(a.xup)   # the labelling workers
+    os.environ["REALSTRIPS_XUP"] = str(a.xup)  # the labelling workers
     import kaggle_zip as KZ
+
     if a.cache:
         import hashlib
+
         h = hashlib.sha1()
         here = Path(__file__).resolve().parent
         for f in [here / "realstrips.py", Path(__file__).resolve()]:
@@ -99,11 +119,11 @@ def main():
             print(f"real strips from the cache: {cdir}", flush=True)
             return
         a.out = cdir
-        for f in cdir.glob("chunk_*.npz"):   # a partial set of an interrupted run is rebuilt
+        for f in cdir.glob("chunk_*.npz"):  # a partial set of an interrupted run is rebuilt
             f.unlink()
     a.out.mkdir(parents=True, exist_ok=True)
     t_end = time.time() + 3600 * a.wait_hours
-    while True:   # Kaggle may answer 429 for hours after heavy use: keep trying, training goes on meanwhile
+    while True:  # Kaggle may answer 429 for hours after heavy use: keep trying, training goes on meanwhile
         try:
             z = KZ.open_zip()
             break
@@ -123,7 +143,7 @@ def main():
             if f"train/{rid}/{rid}-{t}.png" in names:
                 jobs.append((rid, t))
     rng.shuffle(jobs)
-    jobs = jobs[:a.max_pages]
+    jobs = jobs[: a.max_pages]
     print(f"real strips: {len(ids)} training records (holdout excluded), {len(jobs)} pages", flush=True)
     buf_x, buf_h, k, done, kept = [], [], 0, 0, 0
     csv_cache = {}
@@ -134,7 +154,7 @@ def main():
             return
         tmp = a.out / f".chunk_{k:04d}.npz"
         np.savez(tmp, jpg=np.array(buf_x, dtype=object), h=np.stack(buf_h))
-        os.replace(tmp, a.out / f"chunk_{k:04d}.npz")          # atomic: the trainer never sees half a file
+        os.replace(tmp, a.out / f"chunk_{k:04d}.npz")  # atomic: the trainer never sees half a file
         print(f"real strips: chunk {k} ({len(buf_x)} strips), pages {done}/{len(jobs)}, kept {kept}", flush=True)
         buf_x, buf_h, k = [], [], k + 1
 
@@ -143,6 +163,7 @@ def main():
     import threading
     from collections import deque
     from concurrent.futures import ThreadPoolExecutor
+
     zs = [z] + (KZ.open_zip(n=a.readers - 1) if a.readers > 2 else [KZ.open_zip()] if a.readers == 2 else [])
     tl = threading.local()
     nxt = [0]
@@ -152,8 +173,9 @@ def main():
         rid, t = job
         if not hasattr(tl, "k"):
             with lock:
-                tl.k = nxt[0] % len(zs); nxt[0] += 1
-        for attempt in range(3):
+                tl.k = nxt[0] % len(zs)
+                nxt[0] += 1
+        for _attempt in range(3):
             try:
                 with lock:
                     c = csv_cache.get(rid)
@@ -197,7 +219,8 @@ def main():
             done += 1
             if got is not None:
                 kept += 1
-                buf_x += got[0]; buf_h += list(got[1])
+                buf_x += got[0]
+                buf_h += list(got[1])
                 if len(buf_x) >= a.chunk:
                     flush()
             if done % 50 == 0:

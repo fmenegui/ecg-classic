@@ -18,6 +18,7 @@ Because the curve is parametrized by time, there is no point-ordering problem in
 
 No learning: it is the inverse of the renderer, with the renderer measured on the image.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -27,7 +28,8 @@ def estimate_lsf(D, xg, yg, rsup_max=7.0, step=0.25):
     """Cross profile of the ink as a function of distance to the centre line (flat stretches).
     Returns (d_tab, lsf_tab, rsup) or None."""
     H, W = D.shape
-    xg = np.asarray(xg, float); yg = np.asarray(yg, float)
+    xg = np.asarray(xg, float)
+    yg = np.asarray(yg, float)
     xi = np.arange(int(np.ceil(xg[0])), int(np.floor(xg[-1])) + 1)
     if len(xi) < 30:
         return None
@@ -90,19 +92,22 @@ def _seg_dist(px, py, x0, y0, x1, y1):
     return np.sqrt(dx * dx + dy * dy), u, dy
 
 
-def lsf_refine(D, xg, yg, lsf=None, h=1.0, lam=0.02, lam_a=0.5, c_rob=0.15, max_dev=4.0,
-               maxiter=80, use_alpha=True):
+def lsf_refine(D, xg, yg, lsf=None, h=1.0, lam=0.02, lam_a=0.5, c_rob=0.15, max_dev=4.0, maxiter=80, use_alpha=True):
     """Refine the trace curve (xg, yg) of one lead. Returns (x, y) on the step-h grid
     (or the inputs if the model cannot be estimated)."""
     import cv2
     from scipy.optimize import minimize
-    xg = np.asarray(xg, float); yg = np.asarray(yg, float)
+
+    xg = np.asarray(xg, float)
+    yg = np.asarray(yg, float)
     ok = np.isfinite(xg) & np.isfinite(yg)
     xg, yg = xg[ok], yg[ok]
     if len(xg) < 30:
         return xg, yg
-    o = np.argsort(xg, kind="stable"); xg, yg = xg[o], yg[o]
-    keep = np.r_[True, np.diff(xg) > 1e-6]; xg, yg = xg[keep], yg[keep]
+    o = np.argsort(xg, kind="stable")
+    xg, yg = xg[o], yg[o]
+    keep = np.r_[True, np.diff(xg) > 1e-6]
+    xg, yg = xg[keep], yg[keep]
     if lsf is None:
         lsf = estimate_lsf(D, xg, yg)
     if lsf is None:
@@ -117,8 +122,10 @@ def lsf_refine(D, xg, yg, lsf=None, h=1.0, lam=0.02, lam_a=0.5, c_rob=0.15, max_
     y0 = np.interp(xk, xg, yg)
     # tube: pixels within rsup+1.5 px of the initial curve
     m = int(np.ceil(rsup + max_dev)) + 2
-    bx0 = max(0, int(np.floor(xk[0])) - m); bx1 = min(W, int(np.ceil(xk[-1])) + m + 1)
-    by0 = max(0, int(np.floor(y0.min())) - m); by1 = min(H, int(np.ceil(y0.max())) + m + 1)
+    bx0 = max(0, int(np.floor(xk[0])) - m)
+    bx1 = min(W, int(np.ceil(xk[-1])) + m + 1)
+    by0 = max(0, int(np.floor(y0.min())) - m)
+    by1 = min(H, int(np.ceil(y0.max())) + m + 1)
     hh, ww = by1 - by0, bx1 - bx0
     S = 4  # rasterize at 1/4 px for the distance
     canvas = np.full((hh * 1, ww * 1), 255, np.uint8)
@@ -129,15 +136,18 @@ def lsf_refine(D, xg, yg, lsf=None, h=1.0, lam=0.02, lam_a=0.5, c_rob=0.15, max_
     py, px = np.nonzero(tube)
     if px.size < 50:
         return xg, yg
-    px = px.astype(float) + bx0; py = py.astype(float) + by0
+    px = px.astype(float) + bx0
+    py = py.astype(float) + by0
     Dv = D[py.astype(int), px.astype(int)].astype(float)
     # candidate segments per pixel: indices whose x covers [px - rsup, px + rsup]
     kspan = int(np.ceil((rsup + 0.5) / h)) + 1
     kc = np.clip(np.round((px - xk[0]) / h).astype(int), 0, n - 2)
     offs = np.arange(-kspan, kspan + 1)
     K = np.clip(kc[:, None] + offs[None, :], 0, n - 2)  # segment K: (K, K+1)
-    PX = px[:, None]; PY = py[:, None]
-    X0 = xk[K]; X1 = xk[K + 1]
+    PX = px[:, None]
+    PY = py[:, None]
+    X0 = xk[K]
+    X1 = xk[K + 1]
     ns = n - 1
 
     def unpack(z):
@@ -150,7 +160,10 @@ def lsf_refine(D, xg, yg, lsf=None, h=1.0, lam=0.02, lam_a=0.5, c_rob=0.15, max_
         d, u, dy = _seg_dist(PX, PY, X0, y[K], X1, y[K + 1])
         j = np.argmin(d, 1)
         r_ = np.arange(len(px))
-        dm = d[r_, j]; um = u[r_, j]; dym = dy[r_, j]; km = K[r_, j]
+        dm = d[r_, j]
+        um = u[r_, j]
+        dym = dy[r_, j]
+        km = K[r_, j]
         L = np.interp(dm, d_tab, l_tab, right=0.0)
         dL = np.interp(dm, d_tab, dl_tab, right=0.0)
         am = a[km]
@@ -158,7 +171,7 @@ def lsf_refine(D, xg, yg, lsf=None, h=1.0, lam=0.02, lam_a=0.5, c_rob=0.15, max_
         r = M - Dv
         # Cauchy
         rr = r / c_rob
-        loss = 0.5 * c_rob ** 2 * np.log1p(rr * rr).sum()
+        loss = 0.5 * c_rob**2 * np.log1p(rr * rr).sum()
         psi = r / (1 + rr * rr)  # dρ/dr
         # dd/dy0 = -(dy/d) * (1-u) ; dd/dy1 = -(dy/d) * u   (dy = py - cy)
         g_d = psi * am * dL
@@ -169,7 +182,9 @@ def lsf_refine(D, xg, yg, lsf=None, h=1.0, lam=0.02, lam_a=0.5, c_rob=0.15, max_
         # second-order regularization on y (px)
         d2 = y[:-2] - 2 * y[1:-1] + y[2:]
         loss += 0.5 * lam * (d2 * d2).sum()
-        gy[:-2] += lam * d2; gy[1:-1] -= 2 * lam * d2; gy[2:] += lam * d2
+        gy[:-2] += lam * d2
+        gy[1:-1] -= 2 * lam * d2
+        gy[2:] += lam * d2
         if use_alpha:
             ga = np.bincount(km, psi * L, minlength=ns)
             loss += 0.5 * lam_a * ((a - 1) ** 2).sum()
@@ -181,7 +196,6 @@ def lsf_refine(D, xg, yg, lsf=None, h=1.0, lam=0.02, lam_a=0.5, c_rob=0.15, max_
     bounds = [(v - max_dev, v + max_dev) for v in y0]
     if use_alpha:
         bounds += [(0.25, 1.3)] * ns
-    res = minimize(fun, z0, jac=True, method="L-BFGS-B", bounds=bounds,
-                   options=dict(maxiter=maxiter))
+    res = minimize(fun, z0, jac=True, method="L-BFGS-B", bounds=bounds, options=dict(maxiter=maxiter))
     y, _ = unpack(res.x)
     return xk, y

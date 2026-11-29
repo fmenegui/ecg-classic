@@ -4,6 +4,7 @@ instead, so the other images are scored and that one counts as a failure.
 
     python benchmarks/topsol/patch_4th.py PATH/run_ecg_digitization_inference.py
 """
+
 import sys
 
 OLD = '''        if values is None:

@@ -13,6 +13,7 @@ photo pixels (all detected marker corners, RANSAC). Writes, per photo:
 The homography is exact for a flat page. For a bent or crumpled page it is only the plane through
 the markers; the json says how many markers were found so curved photos can be told apart.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,7 +47,7 @@ def page_homography(found: dict, gt: dict):
     if not src:
         return None, None, 0
     src, dst = np.concatenate(src), np.concatenate(dst)
-    if len(src) == 4:   # one marker: exact but poorly conditioned far from it
+    if len(src) == 4:  # one marker: exact but poorly conditioned far from it
         H = cv2.getPerspectiveTransform(src.astype(np.float32), dst.astype(np.float32))
     else:
         H, _ = cv2.findHomography(src, dst, cv2.RANSAC, 3.0)
@@ -79,29 +80,49 @@ def main():
     for ph in a.photos:
         img = cv2.imread(str(ph))
         if img is None:
-            print(ph, "unreadable"); continue
+            print(ph, "unreadable")
+            continue
         found = detect(img)
         pages = sorted({i // 4 for i in found}, key=lambda p: -sum(i // 4 == p for i in found))
         if not pages:
-            print(ph, "no marker found"); continue
+            print(ph, "no marker found")
+            continue
         p = pages[0]
         gj = a.gt / f"page_{p:04d}.json"
         if not gj.exists():
-            print(ph, f"page {p} is not in {a.gt}"); continue
+            print(ph, f"page {p} is not in {a.gt}")
+            continue
         gt = json.loads(gj.read_text())
         sig = np.load(a.gt / f"page_{p:04d}.npz")["signals"]
         H, rms, n = page_homography(found, gt)
         if H is None:
-            print(ph, "no marker of page", p); continue
+            print(ph, "no marker of page", p)
+            continue
         segs = segment_polylines(gt, sig, H)
         W, Hh = gt["page_mm"]
         S = np.diag([a.ppmm, a.ppmm, 1.0])
-        flat = cv2.warpPerspective(img, S @ np.linalg.inv(H), (int(W * a.ppmm), int(Hh * a.ppmm)),
-                                   flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+        flat = cv2.warpPerspective(
+            img,
+            S @ np.linalg.inv(H),
+            (int(W * a.ppmm), int(Hh * a.ppmm)),
+            flags=cv2.INTER_CUBIC,
+            borderValue=(255, 255, 255),
+        )
         cv2.imwrite(str(a.out / f"{ph.stem}_flat.png"), flat)
-        (a.out / f"{ph.stem}.json").write_text(json.dumps(dict(
-            photo=ph.name, page=p, ecg_id=gt["ecg_id"], layout=gt["plan"]["layout"], markers=n,
-            reproj_rms_px=rms, H_mm_to_px=H.tolist(), segments=segs)))
+        (a.out / f"{ph.stem}.json").write_text(
+            json.dumps(
+                dict(
+                    photo=ph.name,
+                    page=p,
+                    ecg_id=gt["ecg_id"],
+                    layout=gt["plan"]["layout"],
+                    markers=n,
+                    reproj_rms_px=rms,
+                    H_mm_to_px=H.tolist(),
+                    segments=segs,
+                )
+            )
+        )
         print(f"{ph.name}: page {p}, {n} of 4 markers, reprojection {rms:.2f} px")
 
 

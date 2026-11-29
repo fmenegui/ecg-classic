@@ -1,6 +1,7 @@
 """Unit tests of the reader's helpers (ecgdig/digitize.py) on hand-built binary pages: column gaps,
 label gaps, repeated pulses, off-rhythm rows, leading pulses, the separator mark, the Einthoven
 projection and the error paths of the two-reading choices."""
+
 import importlib
 
 import cv2
@@ -17,7 +18,7 @@ def trace_row(B, y, x0, x1, beats_px=80, amp=25, phase=0):
     """A wiggly 2 px trace from x0 to x1 at baseline y, with a QRS spike every beats_px."""
     xs = np.arange(x0, x1)
     ys = y + 2 * np.sin(xs / 9.0)
-    k = ((xs + phase) % beats_px)
+    k = (xs + phase) % beats_px
     ys = ys - amp * np.exp(-0.5 * ((k - beats_px / 2) / 2.0) ** 2)
     pts = np.stack([xs, ys], 1).astype(np.int32)
     img = np.zeros(B.shape, np.uint8)
@@ -26,8 +27,9 @@ def trace_row(B, y, x0, x1, beats_px=80, amp=25, phase=0):
 
 
 def pulse(B, x, foot, w=50, h=100):
-    pts = np.array([(x - 20, foot), (x, foot), (x, foot - h), (x + w, foot - h), (x + w, foot), (x + w + 20, foot)],
-                   np.int32)
+    pts = np.array(
+        [(x - 20, foot), (x, foot), (x, foot - h), (x + w, foot - h), (x + w, foot), (x + w + 20, foot)], np.int32
+    )
     img = np.zeros(B.shape, np.uint8)
     cv2.polylines(img, [pts], False, 1, 2)
     B |= img > 0
@@ -53,6 +55,7 @@ def columns_page(gap=40, k=4, width=600, L=200, labels=False, pulses=False):
 
 def extents(B):
     from ecgdig.extract import row_extent
+
     return [row_extent(B, y, HALF, R) for y in ROWS]
 
 
@@ -74,13 +77,13 @@ def test_column_gaps_rejects_unequal_and_short():
     B = np.zeros((600, 2600), bool)
     for y in ROWS:
         trace_row(B, y, 200, 900)
-        trace_row(B, y, 940, 2400)            # 70 mm and 146 mm: not equal columns
+        trace_row(B, y, 940, 2400)  # 70 mm and 146 mm: not equal columns
     assert dg._column_gaps(B, ROWS, extents(B), HALF, R) is None
     assert dg._column_gaps(B, ROWS[:1], extents(B)[:1], HALF, R) is None
     Bs = np.zeros((600, 600), bool)
     for y in ROWS:
         trace_row(Bs, y, 50, 500)
-    assert dg._column_gaps(Bs, ROWS, extents(Bs), HALF, R) is None    # < 60 mm of trace
+    assert dg._column_gaps(Bs, ROWS, extents(Bs), HALF, R) is None  # < 60 mm of trace
 
 
 def test_label_gaps_sliver():
@@ -89,7 +92,7 @@ def test_label_gaps_sliver():
     for y in ROWS:
         for c in (1, 2, 3):
             a = 200 + c * 640
-            B[y - 20:y + 5, a - 36:a + 1] = True      # the label fills the gap but 4 px
+            B[y - 20 : y + 5, a - 36 : a + 1] = True  # the label fills the gap but 4 px
     assert dg._column_gaps(B, ROWS, extents(B), HALF, R) is None
     g = dg._label_gaps(B, ROWS, extents(B), HALF, R)
     assert g is None or len(g) == 3
@@ -117,11 +120,11 @@ def test_beat_coherence_drops_off_rhythm_edge_row():
     B = np.zeros((950, 3000), bool)
     for y in rows[:4]:
         trace_row(B, y, 100, 2900, beats_px=90, amp=40)
-    trace_row(B, 860, 100, 2900, beats_px=270, phase=46, amp=40)   # beats between the others, off the row step
+    trace_row(B, 860, 100, 2900, beats_px=270, phase=46, amp=40)  # beats between the others, off the row step
     ext = [(100, 2900)] * len(rows)
     keep = dg._beat_coherence_drop(B, rows, ext, 60, R)
     assert keep[:4].all() and not keep[4]
-    assert dg._beat_coherence_drop(B, rows[:3], ext[:3], 60, R).all()   # < 4 rows: nothing dropped
+    assert dg._beat_coherence_drop(B, rows[:3], ext[:3], 60, R).all()  # < 4 rows: nothing dropped
 
 
 def test_beat_xs_and_excursions():
@@ -139,7 +142,8 @@ def test_pick_rows_and_corr():
     t = np.linspace(0, 10, 2000)
     a = np.sin(2 * np.pi * 1.2 * t)
     assert dg._corr(a, a) > 0.99
-    b = a.copy(); b[:1990] = np.nan
+    b = a.copy()
+    b[:1990] = np.nan
     assert dg._corr(a, b) == 0.0
     assert dg._corr(np.ones(500), a[:500]) == 0.0
 
@@ -147,7 +151,7 @@ def test_pick_rows_and_corr():
 def test_cut_leading_pulse():
     fs = 500
     v = np.zeros(2000)
-    v[:60] = 1.0                      # a 1 mV plateau for 120 ms at the start, then the trace
+    v[:60] = 1.0  # a 1 mV plateau for 120 ms at the start, then the trace
     v[60:] = 0.1 * np.sin(np.arange(1940) / 20)
     out = dg._cut_leading_pulse(v.copy(), fs)
     assert np.isnan(out[:60]).all() and np.isfinite(out[80:]).all()
@@ -157,8 +161,10 @@ def test_cut_leading_pulse():
 
 def test_tick_span_and_edge_stroke():
     xs = np.arange(100, 140).astype(float)
-    top = np.full(40, 50.0); bot = np.full(40, 52.0)
-    top[18:21] = 40.0; bot[18:21] = 65.0           # the separator mark: 3 columns, 2.5 mm tall
+    top = np.full(40, 50.0)
+    bot = np.full(40, 52.0)
+    top[18:21] = 40.0
+    bot[18:21] = 65.0  # the separator mark: 3 columns, 2.5 mm tall
     span = dg._tick_span(xs, top, bot, 119.0, R)
     assert span == (118.0, 120.0)
     assert dg._tick_span(xs, np.full(40, 50.0), np.full(40, 52.0), 119.0, R) is None
@@ -186,7 +192,7 @@ def test_einthoven_fuse_projection_and_fill():
     I, II = rng.normal(size=(2, 300))
     s = np.full((12, 300), np.nan, np.float32)
     s[0], s[1] = I, II
-    s[2] = II - I + 0.1                                   # III off by 0.1 mV
+    s[2] = II - I + 0.1  # III off by 0.1 mV
     nm = np.ones((12, 300), np.float32)
     out = dg.einthoven_fuse(s, nm)
     np.testing.assert_allclose(out[0] - out[1] + out[2], 0, atol=1e-5)
@@ -204,15 +210,17 @@ def test_einthoven_fuse_projection_and_fill():
 def test_baseline_guard_and_reading_score():
     fs = 500
     sig = np.zeros((12, 5000), np.float32)
-    sig[0, 1000:1100] = 4.0                                # a 4 mV step: the trace jumped rows
+    sig[0, 1000:1100] = 4.0  # a 4 mV step: the trace jumped rows
     g = dg._baseline_guard(sig.copy(), fs)
     assert g.shape == sig.shape
     assert dg._reading_score(dict(quality=dict(score=0.5), layout_info=None)) == pytest.approx(
-        dg._reading_score(dict(quality=dict(score=0.5))))
+        dg._reading_score(dict(quality=dict(score=0.5)))
+    )
 
 
 def test_row_model_meta(tmp_path):
     import json
+
     m = tmp_path / "row.onnx"
     m.write_bytes(b"")
     assert dg._row_model_meta(str(m)) == {}
@@ -231,6 +239,7 @@ def test_row_model_meta(tmp_path):
 @pytest.fixture(scope="module")
 def page():
     from ecgdig.synth import render, synth_signals
+
     rng = np.random.default_rng(3)
     img, _, _ = render(synth_signals(rng), rng, ppmm=6.0, degrade="none")
     return img
@@ -253,6 +262,7 @@ def test_both_readings_fail_raise(tmp_path, monkeypatch):
 
     def boom(*a, **k):
         raise RuntimeError("no page")
+
     monkeypatch.setattr(dg, "_digitize_once", boom)
     for kw in (dict(ink_model=bad), dict(page_model=bad), dict(dewarp_model=bad)):
         with pytest.raises(RuntimeError):

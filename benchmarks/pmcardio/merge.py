@@ -1,7 +1,8 @@
 """Merge the results of the PM-ECG-ID workflow shards and summarize.
 
-    python benchmarks/pmcardio/merge.py <folder with the downloaded artifacts> <output>
+python benchmarks/pmcardio/merge.py <folder with the downloaded artifacts> <output>
 """
+
 from __future__ import annotations
 
 import glob
@@ -17,6 +18,7 @@ dst.mkdir(parents=True, exist_ok=True)
 rows, cfg = [], None
 for f in sorted(glob.glob(str(src / "*" / "results.json"))):
     d = json.loads(Path(f).read_text())
-    rows += d["rows"]; cfg = d.get("config")
+    rows += d["rows"]
+    cfg = d.get("config")
 (dst / "results.json").write_text(json.dumps(dict(config=cfg, rows=rows), default=float))
 summarize(rows, dst)

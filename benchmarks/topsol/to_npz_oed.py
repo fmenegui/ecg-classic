@@ -6,6 +6,7 @@ Its <key>_timeseries_canonical.csv holds 12 columns (I ... V6) of 5,000 samples 
 in microvolts, each lead on its own time position and NaN elsewhere; ours is the same timeline
 in millivolts. digitization_metadata.csv gives the layout it matched.
 """
+
 from __future__ import annotations
 
 import csv
@@ -34,7 +35,7 @@ def main(src, test_csv, out):
         sig = np.full((12, 5000), np.nan, np.float32)
         for i, L in enumerate(LEADS):
             if L in d.dtype.names:
-                y = np.asarray(d[L], float) / 1000.0          # uV -> mV
+                y = np.asarray(d[L], float) / 1000.0  # uV -> mV
                 n = min(len(y), 5000)
                 sig[i, :n] = np.interp(np.linspace(0, len(y) - 1, n), np.arange(len(y)), y) if len(y) != n else y[:n]
         np.savez(out / f"{k}.npz", leads=np.array(LEADS), signals=sig, layout=np.array(lay.get(k, "oed")))

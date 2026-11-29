@@ -12,6 +12,7 @@ and writes submission.csv (the only name the competition accepts) with one value
 - unknown samples are filled from the nearest read sample, a lead not read is all zeros, and an
   image that fails or exceeds the time limit is all zeros (the metric needs a number per row).
 """
+
 import glob
 import os
 import signal
@@ -23,11 +24,14 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
+
 def _comp_dir():
     if os.environ.get("ECG_COMP_DIR"):
         return os.environ["ECG_COMP_DIR"]
-    for d in ["/kaggle/input/physionet-ecg-image-digitization",
-              "/kaggle/input/competitions/physionet-ecg-image-digitization"]:
+    for d in [
+        "/kaggle/input/physionet-ecg-image-digitization",
+        "/kaggle/input/competitions/physionet-ecg-image-digitization",
+    ]:
         if os.path.exists(os.path.join(d, "test.csv")):
             return d
     hits = glob.glob("/kaggle/input/**/test.csv", recursive=True)
@@ -35,13 +39,13 @@ def _comp_dir():
 
 
 COMP = _comp_dir()
-OUT = os.environ.get("ECG_OUT", "/kaggle/working/submission.csv")   # the competition requires this name
+OUT = os.environ.get("ECG_OUT", "/kaggle/working/submission.csv")  # the competition requires this name
 PER_IMAGE_S = int(os.environ.get("ECG_IMAGE_TIMEOUT", "300"))
 # Kaggle stops a notebook at 9 h. The networks cost ~4x the classical reader on CPU, so when the time
 # left cannot cover the remaining images, the rest are read classically (and past the end, left as 0).
 BUDGET_S = float(os.environ.get("ECG_BUDGET_S", str(8.3 * 3600)))
-CLASSIC_S = float(os.environ.get("ECG_CLASSIC_S", "40"))   # pessimistic classical seconds per image
-HYBRID_S = float(os.environ.get("ECG_HYBRID_S", "150"))    # pessimistic hybrid seconds per image
+CLASSIC_S = float(os.environ.get("ECG_CLASSIC_S", "40"))  # pessimistic classical seconds per image
+HYBRID_S = float(os.environ.get("ECG_HYBRID_S", "150"))  # pessimistic hybrid seconds per image
 T_START = time.time()
 T_END = 0.0
 N_WORKERS = 1
@@ -52,6 +56,7 @@ def _find_ecgdig():
     """The ecgdig package from the attached dataset (folder or zip), or already importable."""
     try:
         import ecgdig  # noqa: F401
+
         return
     except ImportError:
         pass
@@ -64,8 +69,12 @@ def _find_ecgdig():
             with zipfile.ZipFile(z) as zf:
                 if any(n.endswith("ecgdig/__init__.py") for n in zf.namelist()):
                     zf.extractall("/kaggle/working/src")
-                    sys.path.insert(0, os.path.dirname(os.path.dirname(
-                        glob.glob("/kaggle/working/src/**/ecgdig/__init__.py", recursive=True)[0])))
+                    sys.path.insert(
+                        0,
+                        os.path.dirname(
+                            os.path.dirname(glob.glob("/kaggle/working/src/**/ecgdig/__init__.py", recursive=True)[0])
+                        ),
+                    )
                     return
     raise ImportError("ecgdig source not found in /kaggle/input")
 
@@ -86,9 +95,11 @@ def _models():
     _unzip_dirs()
     kw = {}
     for name, key in (("row.onnx", "row_model"), ("page.onnx", "page_model")):
-        hits = sorted(glob.glob(f"/kaggle/input/**/models/{name}", recursive=True)) + \
-            sorted(glob.glob(f"/kaggle/working/models/**/{name}", recursive=True)) + \
-            sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", name)))
+        hits = (
+            sorted(glob.glob(f"/kaggle/input/**/models/{name}", recursive=True))
+            + sorted(glob.glob(f"/kaggle/working/models/**/{name}", recursive=True))
+            + sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", name)))
+        )
         if hits:
             kw[key] = hits[0]
     if kw:
@@ -96,8 +107,13 @@ def _models():
             import onnxruntime  # noqa: F401
         except ImportError:
             import subprocess
-            whl = sorted(set(glob.glob("/kaggle/input/**/*.whl", recursive=True)
-                             + glob.glob("/kaggle/working/wheels/**/*.whl", recursive=True)))
+
+            whl = sorted(
+                set(
+                    glob.glob("/kaggle/input/**/*.whl", recursive=True)
+                    + glob.glob("/kaggle/working/wheels/**/*.whl", recursive=True)
+                )
+            )
             tag = f"cp{sys.version_info.major}{sys.version_info.minor}"
             ort = [w for w in whl if os.path.basename(w).startswith("onnxruntime-") and f"-{tag}-" in w]
             print("python", tag, "wheels:", [os.path.basename(w) for w in whl], flush=True)
@@ -105,8 +121,9 @@ def _models():
                 links = []
                 for d in sorted(set(os.path.dirname(w) for w in whl)):
                     links += ["--find-links", d]
-                subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-index", *links, ort[0]],
-                               check=False)
+                subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "-q", "--no-index", *links, ort[0]], check=False
+                )
             try:
                 import onnxruntime  # noqa: F401
             except ImportError:
@@ -144,7 +161,7 @@ def _lead_values(sig500, fs, n, long_lead):
         fin = np.flatnonzero(np.isfinite(v))
         a = int(fin[0]) if len(fin) else 0
         a = min(a, max(0, total - n))
-        out = v[a:a + n]
+        out = v[a : a + n]
     if len(out) < n:
         out = np.concatenate([out, np.full(n - len(out), np.nan)])
     return _fill(out)
@@ -163,12 +180,14 @@ def _mode(left_s, n_left):
 
 def _one(job):
     global T_END, N_WORKERS
-    image_id, leads, n_left, T_END, N_WORKERS = job   # leads: (lead, fs, n); n_left: images from this one on
+    image_id, leads, n_left, T_END, N_WORKERS = job  # leads: (lead, fs, n); n_left: images from this one on
     import warnings
+
     warnings.filterwarnings("ignore")
 
     def _alarm(*_):
         raise TimeoutError("timed out")
+
     res = {lead: np.zeros(n) for lead, fs, n in leads}
     t0 = time.time()
     left_s = T_END - t0 if T_END else 1e9
@@ -179,16 +198,17 @@ def _one(job):
     try:
         _find_ecgdig()
         from ecgdig import Config, digitize
+
         signal.signal(signal.SIGALRM, _alarm)
         signal.alarm(max(1, int(min(PER_IMAGE_S, left_s))))
-        r = digitize(os.path.join(COMP, "test", f"{image_id}.png"),
-                     Config(**MODELS) if mode == "hybrid" else Config())
+        r = digitize(os.path.join(COMP, "test", f"{image_id}.png"), Config(**MODELS) if mode == "hybrid" else Config())
         signal.alarm(0)
         names = list(r["leads"])
         for lead, fs, n in leads:
             if lead in names:
-                res[lead] = _lead_values(np.asarray(r["signals"][names.index(lead)], float), fs, n,
-                                         long_lead=(lead == "II"))
+                res[lead] = _lead_values(
+                    np.asarray(r["signals"][names.index(lead)], float), fs, n, long_lead=(lead == "II")
+                )
         status = r.get("layout", "") + ("" if mode == "hybrid" or not MODELS else " (classical: time)")
     except Exception as e:  # noqa: BLE001
         signal.alarm(0)
@@ -208,9 +228,15 @@ def main():
     groups = list(test.groupby("id", sort=False))
     jobs = []
     for k, (image_id, g) in enumerate(groups):
-        jobs.append((str(image_id), [(str(l), float(f), int(n)) for l, f, n in
-                                     zip(g["lead"], g["fs"], g["number_of_rows"])], len(groups) - k,
-                     T_START + BUDGET_S, max(1, (os.cpu_count() or 1) // (2 if MODELS else 1))))
+        jobs.append(
+            (
+                str(image_id),
+                [(str(l), float(f), int(n)) for l, f, n in zip(g["lead"], g["fs"], g["number_of_rows"])],
+                len(groups) - k,
+                T_START + BUDGET_S,
+                max(1, (os.cpu_count() or 1) // (2 if MODELS else 1)),
+            )
+        )
     print(len(jobs), "images,", os.cpu_count(), "CPUs", flush=True)
     ids, vals = [], []
     # each ONNX session uses 2 threads: half the CPUs as workers when networks are on

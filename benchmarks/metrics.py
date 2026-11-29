@@ -15,9 +15,10 @@
    of the reference: PCC 0, SNR 0 dB and, for RMSE, excluded ("RMSE without failures"). The
    whole-set numbers are means over leads; the failure rate is the share of failed leads.
 """
+
 from __future__ import annotations
 
-from typing import Dict, Iterable, Optional, Tuple
+from collections.abc import Iterable
 
 import numpy as np
 import scipy.optimize
@@ -32,12 +33,12 @@ MAX_TIME_SHIFT = 0.2
 PERFECT_SCORE = 1e6
 
 
-def compute_power(label: np.ndarray, prediction: np.ndarray) -> Tuple[float, float]:
+def compute_power(label: np.ndarray, prediction: np.ndarray) -> tuple[float, float]:
     prediction = prediction.copy()
     prediction[~np.isfinite(prediction)] = 0
     noise = label - prediction
-    p_signal = np.sum(label ** 2)
-    p_noise = np.sum(noise ** 2)
+    p_signal = np.sum(label**2)
+    p_noise = np.sum(noise**2)
     return p_signal, p_noise
 
 
@@ -69,8 +70,13 @@ def align_signals(label: np.ndarray, pred: np.ndarray, max_shift: float = float(
     pred_slice_start = max(-time_shift, 0)
     pred_slice_end = min(n_label - time_shift, n_pred)
     end_padding_len = max(n_label - n_pred - time_shift, 0)
-    aligned_pred = np.concatenate((np.full(start_padding_len, np.nan), pred_arr[pred_slice_start:pred_slice_end],
-                                   np.full(end_padding_len, np.nan)))
+    aligned_pred = np.concatenate(
+        (
+            np.full(start_padding_len, np.nan),
+            pred_arr[pred_slice_start:pred_slice_end],
+            np.full(end_padding_len, np.nan),
+        )
+    )
 
     def objective_func(v_shift):
         return np.nansum((label_arr - (aligned_pred - v_shift)) ** 2)
@@ -81,7 +87,7 @@ def align_signals(label: np.ndarray, pred: np.ndarray, max_shift: float = float(
     return aligned_pred
 
 
-def kaggle_image_snr(gt: np.ndarray, pred: np.ndarray, fs: float) -> Tuple[float, Dict[str, float]]:
+def kaggle_image_snr(gt: np.ndarray, pred: np.ndarray, fs: float) -> tuple[float, dict[str, float]]:
     """Linear SNR of one image as the competition computes it.
 
     gt, pred: (12, n) on the ground-truth grid, LEADS order; gt is NaN where the paper does not
@@ -116,7 +122,7 @@ def kaggle_score(linear_snrs: Iterable[float]) -> float:
 # PMcardio style
 
 
-def pm_lead_metrics(g: np.ndarray, p: np.ndarray) -> Optional[dict]:
+def pm_lead_metrics(g: np.ndarray, p: np.ndarray) -> dict | None:
     """PCC, RMSE and SNR of one aligned lead; None = failure (< 50 % of the reference covered)."""
     m = np.isfinite(p) & np.isfinite(g)
     if m.sum() < 0.5 * np.isfinite(g).sum():
@@ -129,7 +135,7 @@ def pm_lead_metrics(g: np.ndarray, p: np.ndarray) -> Optional[dict]:
     return dict(snr=float(snr), pcc=pcc, rmse=float(np.sqrt(np.mean(e * e))))
 
 
-def pm_best_shift(g: np.ndarray, F: np.ndarray, a: int, max_shift: int, span: int = 0) -> Optional[np.ndarray]:
+def pm_best_shift(g: np.ndarray, F: np.ndarray, a: int, max_shift: int, span: int = 0) -> np.ndarray | None:
     """Prediction cut aligned to the reference cut g by maximum Pearson correlation within
     +-max_shift samples of position a in the whole-page prediction F (coarse step 2, refined
     by 1). span: how much longer the predicted strip is than the cut."""
@@ -142,7 +148,7 @@ def pm_best_shift(g: np.ndarray, F: np.ndarray, a: int, max_shift: int, span: in
         lo, hi = max(0, i0), min(len(F), i0 + n)
         if hi - lo < n // 2:
             return None
-        p[lo - i0:hi - i0] = F[lo:hi]
+        p[lo - i0 : hi - i0] = F[lo:hi]
         return p
 
     for s in range(-max_shift, max_shift + max(0, span) + 1, 2):
@@ -171,7 +177,7 @@ def pm_best_shift(g: np.ndarray, F: np.ndarray, a: int, max_shift: int, span: in
     return best[2]
 
 
-def pm_image_metrics(gt: np.ndarray, pred: np.ndarray, fs: float) -> Dict[str, Optional[dict]]:
+def pm_image_metrics(gt: np.ndarray, pred: np.ndarray, fs: float) -> dict[str, dict | None]:
     """PMcardio-style metrics per lead for one image (gt, pred: (12, n) on the same grid)."""
     out = {}
     for i, name in enumerate(LEADS):
@@ -189,7 +195,7 @@ def pm_image_metrics(gt: np.ndarray, pred: np.ndarray, fs: float) -> Dict[str, O
     return out
 
 
-def pm_summary(per_image: Iterable[Dict[str, Optional[dict]]]) -> dict:
+def pm_summary(per_image: Iterable[dict[str, dict | None]]) -> dict:
     """Whole-set PMcardio numbers: mean SNR and PCC over leads (failure = 0), failure rate,
     and SNR / RMSE over the leads that did not fail."""
     snr, pcc, fail, snr_ok, rmse_ok = [], [], [], [], []
@@ -199,6 +205,7 @@ def pm_summary(per_image: Iterable[Dict[str, Optional[dict]]]) -> dict:
             snr.append(mt["snr"] if mt else 0.0)
             pcc.append(mt["pcc"] if mt else 0.0)
             if mt:
-                snr_ok.append(mt["snr"]); rmse_ok.append(mt["rmse"])
+                snr_ok.append(mt["snr"])
+                rmse_ok.append(mt["rmse"])
     f = lambda v: float(np.mean(v)) if v else float("nan")  # noqa: E731
     return dict(leads=len(fail), snr=f(snr), pcc=f(pcc), failure=f(fail), snr_ok=f(snr_ok), rmse_ok=f(rmse_ok))

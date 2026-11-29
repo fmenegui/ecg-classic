@@ -1,4 +1,5 @@
 """Redraw a digitized ECG on standard grid paper (25 mm/s, 10 mm/mV)."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -9,19 +10,20 @@ _GRID_MAJOR = "#e88f8f"
 
 def _grid(ax, w_mm, h_mm):
     for x in np.arange(0, w_mm + 0.01, 1):
-        ax.axvline(x, color=_GRID_MAJOR if x % 5 == 0 else _GRID_MINOR,
-                   lw=0.6 if x % 5 == 0 else 0.3, zorder=0)
+        ax.axvline(x, color=_GRID_MAJOR if x % 5 == 0 else _GRID_MINOR, lw=0.6 if x % 5 == 0 else 0.3, zorder=0)
     for y in np.arange(0, h_mm + 0.01, 1):
-        ax.axhline(y, color=_GRID_MAJOR if y % 5 == 0 else _GRID_MINOR,
-                   lw=0.6 if y % 5 == 0 else 0.3, zorder=0)
-    ax.set_xlim(0, w_mm); ax.set_ylim(0, h_mm)
-    ax.set_aspect("equal"); ax.axis("off")
+        ax.axhline(y, color=_GRID_MAJOR if y % 5 == 0 else _GRID_MINOR, lw=0.6 if y % 5 == 0 else 0.3, zorder=0)
+    ax.set_xlim(0, w_mm)
+    ax.set_ylim(0, h_mm)
+    ax.set_aspect("equal")
+    ax.axis("off")
 
 
 def plot_ecg(ax, signals, leads, fs=500, layout="3x4+1", rhythm=None, title=None, speed=25.0):
     """Draw on `ax` in the requested layout (library name or list of rows, like
     `res["layout_rows"]`). "-aVR" is drawn inverted. `speed` in mm/s."""
     from .digitize import LAYOUTS
+
     spec = layout if isinstance(layout, (list, tuple)) else LAYOUTS.get(layout, [[l] for l in leads])
     n = signals.shape[1]
     dur = n / fs

@@ -1,9 +1,10 @@
 """ecgdig: classical digitizer for paper ECGs (computer vision, no deep learning)."""
+
 import ast as _ast
 import importlib as _importlib
 import os as _os
 
-from .digitize import digitize, Config, LEADS, LAYOUTS  # noqa: F401
+from .digitize import LAYOUTS, LEADS, Config, digitize  # noqa: F401
 
 __version__ = "0.2.0"
 __all__ = ["digitize", "Config", "LEADS", "LAYOUTS", "__version__"]

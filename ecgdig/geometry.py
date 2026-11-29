@@ -8,17 +8,19 @@ block, the phase of the Fourier coefficient at the grid frequency gives the sub-
 position of the lines. Unwrapping those phases (as in interferometry / InSAR) yields
 image <-> mm correspondences, and from them the homography.
 """
+
 from __future__ import annotations
 
 import heapq
 import os as _os
+
+import cv2
 import numpy as np
 
 from . import scope as _scope  # noqa: E402
-import cv2
-
 
 # ----------------------------------------------------------------------------- utils
+
 
 def _bg_max(ch: np.ndarray, win_frac: float = 0.015, small: int = 900) -> np.ndarray:
     """Background (paper brightness) by max filter + median at low resolution."""
@@ -132,7 +134,8 @@ def _quad_complete(mm, lab, mc, mb):
     # (the sides are arcs and the quadrilateral goes slightly past them, onto the table)
     if float(cv2.distanceTransform(add.astype(np.uint8), cv2.DIST_L2, 3).max()) < 0.0175 * max(h, w):
         return mm
-    dp = np.linalg.norm(lab[add] - mc, axis=1); db = np.linalg.norm(lab[add] - mb, axis=1)
+    dp = np.linalg.norm(lab[add] - mc, axis=1)
+    db = np.linalg.norm(lab[add] - mb, axis=1)
     if float(np.mean(dp < db)) < 0.7:
         return mm
     return ((mq > 0) | (mm > 0)).astype(np.uint8)
@@ -149,9 +152,10 @@ def paper_mask(img: np.ndarray) -> np.ndarray:
     h, w = small.shape[:2]
     lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype(np.float32)
     m = max(2, int(0.03 * min(h, w)))
-    border = np.concatenate([lab[:m].reshape(-1, 3), lab[-m:].reshape(-1, 3),
-                             lab[:, :m].reshape(-1, 3), lab[:, -m:].reshape(-1, 3)])
-    center = lab[h // 4:3 * h // 4, w // 4:3 * w // 4].reshape(-1, 3)
+    border = np.concatenate(
+        [lab[:m].reshape(-1, 3), lab[-m:].reshape(-1, 3), lab[:, :m].reshape(-1, 3), lab[:, -m:].reshape(-1, 3)]
+    )
+    center = lab[h // 4 : 3 * h // 4, w // 4 : 3 * w // 4].reshape(-1, 3)
     mb, mc = np.median(border, 0), np.median(center, 0)
     dist = np.linalg.norm(mb - mc)
     # scan: border as bright as the centre (white margin / grid) -> everything is paper
@@ -173,8 +177,9 @@ def paper_mask(img: np.ndarray) -> np.ndarray:
     # border pixels similar to the border median -> probable background over the whole image
     db = np.linalg.norm(lab - np.median(border, 0), axis=2)
     gc[(db < 12) & (gc == cv2.GC_PR_FGD)] = cv2.GC_PR_BGD
-    gc[h // 3:2 * h // 3, w // 3:2 * w // 3] = cv2.GC_FGD
-    bgm = np.zeros((1, 65), np.float64); fgm = np.zeros((1, 65), np.float64)
+    gc[h // 3 : 2 * h // 3, w // 3 : 2 * w // 3] = cv2.GC_FGD
+    bgm = np.zeros((1, 65), np.float64)
+    fgm = np.zeros((1, 65), np.float64)
     try:
         cv2.setRNGSeed(12345)  # GrabCut uses random k-means: fix the seed to be deterministic
         cv2.grabCut(small, gc, None, bgm, fgm, 5, cv2.GC_INIT_WITH_MASK)
@@ -206,7 +211,7 @@ def paper_mask(img: np.ndarray) -> np.ndarray:
     return cv2.resize(mm, (W, H), interpolation=cv2.INTER_NEAREST)
 
 
-GRID_MODEL = [""]   # ONNX of the grid-phase network (Config.grid_model); "" = classical grid map
+GRID_MODEL = [""]  # ONNX of the grid-phase network (Config.grid_model); "" = classical grid map
 
 
 def grid_map(img: np.ndarray, paper: np.ndarray, clamp_ink: bool = True) -> np.ndarray:
@@ -214,8 +219,9 @@ def grid_map(img: np.ndarray, paper: np.ndarray, clamp_ink: bool = True) -> np.n
     With GRID_MODEL set, the map is drawn from the network's grid phase (ecgdig/gridmodel.py)."""
     if GRID_MODEL[0] and clamp_ink and img.ndim == 3:
         from .gridmodel import grid_map as _net_grid_map
+
         G = _net_grid_map(img, paper, GRID_MODEL[0])
-        if G is not None:          # None: the network's grid does not match the image -> classical
+        if G is not None:  # None: the network's grid does not match the image -> classical
             return G
     f = img.astype(np.float32)
     # mean and max of the 3 channels channel by channel (same result as f.mean(2) / f.max(2);
@@ -233,6 +239,7 @@ def grid_map(img: np.ndarray, paper: np.ndarray, clamp_ink: bool = True) -> np.n
 
 
 # ------------------------------------------------------------------- deskew + scale
+
 
 def estimate_rotation(G: np.ndarray) -> float:
     """Angle (degrees) that, applied with cv2.getRotationMatrix2D, aligns the grid.
@@ -290,9 +297,9 @@ def estimate_ppmm(G: np.ndarray, angle: float, paper: np.ndarray) -> tuple[float
             y0, x0 = int(fy * H - ts / 2), int(fx * W - ts / 2)
             if y0 < 0 or x0 < 0 or y0 + ts > H or x0 + ts > W:
                 continue
-            if pm[y0:y0 + ts, x0:x0 + ts].mean() < 0.95:
+            if pm[y0 : y0 + ts, x0 : x0 + ts].mean() < 0.95:
                 continue
-            blk = R[y0:y0 + ts, x0:x0 + ts]
+            blk = R[y0 : y0 + ts, x0 : x0 + ts]
             for axis in (0, 1):
                 cands.append(_profile_period(blk.mean(axis).astype(np.float32), hi=ts // 2))
     if not cands:
@@ -311,18 +318,19 @@ def estimate_ppmm(G: np.ndarray, angle: float, paper: np.ndarray) -> tuple[float
     def refine(i):
         i = int(round(i))
         i = max(1, min(i, n - 2))
-        j = i + int(np.argmax(ac[i - 1:i + 2])) - 1
+        j = i + int(np.argmax(ac[i - 1 : i + 2])) - 1
         j = max(1, min(j, n - 2))
         d = ac[j - 1] - 2 * ac[j] + ac[j + 1]
         return j + (0.5 * (ac[j - 1] - ac[j + 1]) / d if d != 0 else 0)
 
     def prom(x, half):
         """Prominence of a local peak near x relative to the valleys at +-half."""
-        x = int(round(x)); h = max(1, int(round(half)))
+        x = int(round(x))
+        h = max(1, int(round(half)))
         if x - h < 0 or x + h >= n:
             return -1.0
-        top = acs[max(0, x - 1):x + 2].max()
-        return float(top - 0.5 * (acs[x - h:x].min() + acs[x + 1:x + h + 1].min()))
+        top = acs[max(0, x - 1) : x + 2].max()
+        return float(top - 0.5 * (acs[x - h : x].min() + acs[x + 1 : x + h + 1].min()))
 
     # strongest peak = dominant period L (usually the 5 mm major line)
     L = refine(max(pk, key=lambda i: acs[i]))
@@ -335,8 +343,10 @@ def estimate_ppmm(G: np.ndarray, angle: float, paper: np.ndarray) -> tuple[float
         for k in (2, 3):
             if L / k < 3:
                 continue
-            ok = all(prom(m * L / k, L / (2 * k)) > 0.4 * pL and
-                     acs[int(round(m * L / k))] > 0.3 * acs[int(round(L))] for m in range(1, k))
+            ok = all(
+                prom(m * L / k, L / (2 * k)) > 0.4 * pL and acs[int(round(m * L / k))] > 0.3 * acs[int(round(L))]
+                for m in range(1, k)
+            )
             if ok:
                 L = refine(L / k)
                 changed = True
@@ -354,6 +364,7 @@ def estimate_ppmm(G: np.ndarray, angle: float, paper: np.ndarray) -> tuple[float
 
 # ------------------------------------------------------ local phase + unwrapping
 
+
 def _tile_phases(Gc: np.ndarray, T: float, tile: int, step: int):
     """For each block: line position (mod T) in x and y + quality."""
     H, W = Gc.shape
@@ -364,13 +375,16 @@ def _tile_phases(Gc: np.ndarray, T: float, tile: int, step: int):
     out = np.zeros((len(ys), len(xs), 6), np.float64)  # phx, phy, qx, qy, cx, cy
     for a, y in enumerate(ys):
         for b, x in enumerate(xs):
-            blk = Gc[y:y + tile, x:x + tile]
-            px = blk.mean(0); py = blk.mean(1)
-            px = px - px.mean(); py = py - py.mean()
+            blk = Gc[y : y + tile, x : x + tile]
+            px = blk.mean(0)
+            py = blk.mean(1)
+            px = px - px.mean()
+            py = py - py.mean()
             # (a frame smaller than the tile: the block is cut, use its own length)
-            cxp = (px * e[:len(px)]).sum(); cyp = (py * e[:len(py)]).sum()
-            nx = np.sqrt((px ** 2).sum() * len(px)) + 1e-9
-            ny = np.sqrt((py ** 2).sum() * len(py)) + 1e-9
+            cxp = (px * e[: len(px)]).sum()
+            cyp = (py * e[: len(py)]).sum()
+            nx = np.sqrt((px**2).sum() * len(px)) + 1e-9
+            ny = np.sqrt((py**2).sum() * len(py)) + 1e-9
             # line position: where cos(2*pi*j/T - arg) is maximal -> j = arg*T/2pi
             ox = (-np.angle(cxp) * T / (2 * np.pi)) % T
             oy = (-np.angle(cyp) * T / (2 * np.pi)) % T
@@ -457,7 +471,7 @@ def _correspondences(Gc, T_major, T_minor, use_major, tile, step):
         ux = ux + (((fx - ux) + T_minor / 2) % T_minor - T_minor / 2) * (Pm[..., 2] > 0.15)
         uy = uy + (((fy - uy) + T_minor / 2) % T_minor - T_minor / 2) * (Pm[..., 3] > 0.15)
     good = ~np.isnan(ux) & ~np.isnan(uy)
-    src = np.stack([cx[good], cy[good]], 1)              # points in the image
+    src = np.stack([cx[good], cy[good]], 1)  # points in the image
     dst = np.stack([cx[good] - ux[good], cy[good] - uy[good]], 1)  # coordinates where the grid falls on k*T
     w = np.minimum(qx[good], qy[good])
     return src, dst, w
@@ -477,11 +491,13 @@ def prewarp_quad(img: np.ndarray, min_dev_deg: float = 2.0):
     paper = paper_mask(sm)
     G = grid_map(sm, paper)
     k = max(5, int(0.02 * max(sm.shape[:2])) | 1)
-    m1 = cv2.blur(G, (k, k)); m2 = cv2.blur(G * G, (k, k))
+    m1 = cv2.blur(G, (k, k))
+    m2 = cv2.blur(G * G, (k, k))
     sd = np.sqrt(np.clip(m2 - m1 * m1, 0, None))
     if sd.max() <= 0:
         return img, None
     from skimage.filters import threshold_otsu
+
     th = threshold_otsu(sd[paper > 0]) if (paper > 0).sum() > 100 else threshold_otsu(sd)
     mask = (sd > th).astype(np.uint8)
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((k, k), np.uint8))
@@ -508,9 +524,11 @@ def prewarp_quad(img: np.ndarray, min_dev_deg: float = 2.0):
     quad = quad[np.argsort(ang)]
     tl = int(np.argmin(quad.sum(1)))
     quad = np.roll(quad, -tl, axis=0)
+
     def angle(a, b, cc):
         v1, v2 = a - b, cc - b
         return np.degrees(np.arccos(np.clip(v1 @ v2 / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-9), -1, 1)))
+
     angs = [angle(quad[(j - 1) % 4], quad[j], quad[(j + 1) % 4]) for j in range(4)]
     if max(abs(a - 90) for a in angs) < min_dev_deg:
         return img, None
@@ -520,10 +538,10 @@ def prewarp_quad(img: np.ndarray, min_dev_deg: float = 2.0):
     m = 0.08 * max(wt, ht)  # margin: labels, pulses and the surrounding sheet stay visible
     dst = np.array([[m, m], [m + wt, m], [m + wt, m + ht], [m, m + ht]], np.float64)
     Hq = cv2.getPerspectiveTransform(q.astype(np.float32), dst.astype(np.float32))
-    out = cv2.warpPerspective(img, Hq, (int(wt + 2 * m), int(ht + 2 * m)), flags=cv2.INTER_CUBIC,
-                              borderValue=(255, 255, 255))
+    out = cv2.warpPerspective(
+        img, Hq, (int(wt + 2 * m), int(ht + 2 * m)), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255)
+    )
     return out, Hq
-
 
 
 def _refine_long_period(G, angle, ppmm, mm=(10.0, 20.0)):
@@ -544,7 +562,7 @@ def _refine_long_period(G, angle, ppmm, mm=(10.0, 20.0)):
             h = max(2, int(0.08 * c))
             if c + h + 2 >= n:
                 continue
-            j = c - h + int(np.argmax(ac[c - h:c + h + 1]))
+            j = c - h + int(np.argmax(ac[c - h : c + h + 1]))
             d = ac[j - 1] - 2 * ac[j] + ac[j + 1]
             jj = j + (0.5 * (ac[j - 1] - ac[j + 1]) / d if d != 0 else 0)
             est.append(jj / L)
@@ -552,6 +570,7 @@ def _refine_long_period(G, angle, ppmm, mm=(10.0, 20.0)):
         return None
     v = float(np.median(est))
     return v if abs(v / ppmm - 1) < 0.1 else None
+
 
 SCALE_X5 = [True]
 # period of a sheet < 15 cm read as the 5 mm one when that gives a 15-45 cm sheet (else paper width)
@@ -563,9 +582,16 @@ NONRIGID_CLIP = [True]
 CLIP_MARGIN = [0.1]
 
 
-def rectify(img: np.ndarray, R: float = 10.0, ppmm_hint: float | None = None, nonrigid: str = "cell",
-            cell_min_mm: float = 0.06, major_snap: bool = True, fine_snap: bool = True,
-            fine_min_mm: float = 0.06):
+def rectify(
+    img: np.ndarray,
+    R: float = 10.0,
+    ppmm_hint: float | None = None,
+    nonrigid: str = "cell",
+    cell_min_mm: float = 0.06,
+    major_snap: bool = True,
+    fine_snap: bool = True,
+    fine_min_mm: float = 0.06,
+):
     """Returns (img_ret, paper_ret, info). img_ret has R px/mm and major lines at multiples of 5R.
 
     nonrigid: "poly" (global cubic polynomial), "cell" (polynomial + local field on 5 mm cells,
@@ -586,8 +612,10 @@ def rectify(img: np.ndarray, R: float = 10.0, ppmm_hint: float | None = None, no
         p5 = 5.0 * ppmm
         k = int(1.3 * p5) | 1
         G0 = grid_map(img, paper, clamp_ink=False)
-        G2 = np.maximum(cv2.morphologyEx(G0, cv2.MORPH_CLOSE, np.ones((1, k), np.uint8)),
-                        cv2.morphologyEx(G0, cv2.MORPH_CLOSE, np.ones((k, 1), np.uint8)))
+        G2 = np.maximum(
+            cv2.morphologyEx(G0, cv2.MORPH_CLOSE, np.ones((1, k), np.uint8)),
+            cv2.morphologyEx(G0, cv2.MORPH_CLOSE, np.ones((k, 1), np.uint8)),
+        )
         G2 = np.minimum(G2, 0.5)
         ang2 = estimate_rotation(G2)
         pp2, hm2 = estimate_ppmm(G2, ang2, paper)
@@ -656,10 +684,14 @@ def rectify(img: np.ndarray, R: float = 10.0, ppmm_hint: float | None = None, no
         a0 = np.floor(pts_.min(0) / (5 * R)) * 5 * R - 5 * R
         a1 = np.ceil(pts_.max(0) / (5 * R)) * 5 * R + 5 * R
         return T_, a0, a1
+
     T_total, (u0, v0), (u1, v1) = _frame(Hm)
     Wo, Ho = int(u1 - u0), int(v1 - v0)
-    if H_FALLBACK[0] and (Wo * Ho > 40e6 or Wo > 12000 or Ho > 12000 or min(Wo, Ho) < 40 * R) \
-            and not np.allclose(Hm, np.eye(3)):
+    if (
+        H_FALLBACK[0]
+        and (Wo * Ho > 40e6 or Wo > 12000 or Ho > 12000 or min(Wo, Ho) < 40 * R)
+        and not np.allclose(Hm, np.eye(3))
+    ):
         # degenerate homography (the correspondences collapsed onto a line: the sheet comes
         # out kilometres wide or a few cm): rotation and scale alone
         Hm = np.eye(3)
@@ -671,8 +703,9 @@ def rectify(img: np.ndarray, R: float = 10.0, ppmm_hint: float | None = None, no
     Tsh = np.array([[1, 0, u0], [0, 1, v0], [0, 0, 1.0]])
     T_total = T_total @ Tsh  # output pixel -> original (major lines at multiples of 5R)
 
-    out = cv2.warpPerspective(img, T_total, (Wo, Ho), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP,
-                              borderValue=(255, 255, 255))
+    out = cv2.warpPerspective(
+        img, T_total, (Wo, Ho), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderValue=(255, 255, 255)
+    )
     pap = cv2.warpPerspective(paper, T_total, (Wo, Ho), flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP)
 
     # non-rigid refinement: phase residual -> cubic polynomial -> remap
@@ -717,9 +750,20 @@ def rectify(img: np.ndarray, R: float = 10.0, ppmm_hint: float | None = None, no
                 cx_, cy_ = mx, my
             if snp is not None:
                 cx_, cy_ = cx2, cy2
-            fn = _major_snap(out_p, pap_p, R, band_mm=20.0, step_mm=5.0, search_mm=0.45,
-                             min_rms_mm=fine_min_mm, max_rms_mm=0.5, period_mm=1.0, outlier_mm=0.15,
-                             smooth=1.0, con_floor=0.006)
+            fn = _major_snap(
+                out_p,
+                pap_p,
+                R,
+                band_mm=20.0,
+                step_mm=5.0,
+                search_mm=0.45,
+                min_rms_mm=fine_min_mm,
+                max_rms_mm=0.5,
+                period_mm=1.0,
+                outlier_mm=0.15,
+                smooth=1.0,
+                con_floor=0.006,
+            )
             if fn is not None:
                 fx, fy, fine_mm = fn
                 H, W = out.shape[:2]
@@ -729,8 +773,17 @@ def rectify(img: np.ndarray, R: float = 10.0, ppmm_hint: float | None = None, no
                 out_p = cv2.remap(out, cx3, cy3, cv2.INTER_CUBIC, borderValue=(255, 255, 255))
                 pap_p = cv2.remap(pap, cx3, cy3, cv2.INTER_NEAREST)
         out, pap = out_p, pap_p
-    info = dict(angle=ang, ppmm=ppmm, has_major=has_major, n_corr=int(len(src)),
-                residual_rms_mm=rms, residual_cell_rms_mm=rms_cell, major_snap_mm=snap_mm, fine_snap_mm=fine_mm, T=T_total)
+    info = dict(
+        angle=ang,
+        ppmm=ppmm,
+        has_major=has_major,
+        n_corr=int(len(src)),
+        residual_rms_mm=rms,
+        residual_cell_rms_mm=rms_cell,
+        major_snap_mm=snap_mm,
+        fine_snap_mm=fine_mm,
+        T=T_total,
+    )
     return out, pap, info
 
 
@@ -739,7 +792,7 @@ def _nanmedian_axis(a: np.ndarray, axis: int = 0) -> np.ndarray:
     among the non-NaN), but with a single sort: np.nanmedian takes a slow path when there are
     NaNs and was the largest cost of the grid fits. NaN where the whole slice is NaN."""
     a = np.moveaxis(a, axis, 0)
-    s = np.sort(a, axis=0)                      # NaN goes to the end
+    s = np.sort(a, axis=0)  # NaN goes to the end
     n = (~np.isnan(a)).sum(axis=0)
     lo = np.maximum((n - 1) // 2, 0)[None]
     hi = np.maximum(n // 2, 0)[None]
@@ -755,9 +808,20 @@ def _nanmedian3x3(F: np.ndarray) -> np.ndarray:
     return _nanmedian_axis(win.reshape(*F.shape, 9), axis=2)
 
 
-
-def _major_snap(out, pap, R, band_mm=20.0, step_mm=10.0, search_mm=2.2, min_rms_mm=0.15, max_rms_mm=0.8,
-                period_mm=5.0, outlier_mm=0.6, smooth=0.8, con_floor=0.03):
+def _major_snap(
+    out,
+    pap,
+    R,
+    band_mm=20.0,
+    step_mm=10.0,
+    search_mm=2.2,
+    min_rms_mm=0.15,
+    max_rms_mm=0.8,
+    period_mm=5.0,
+    outlier_mm=0.6,
+    smooth=0.8,
+    con_floor=0.03,
+):
     """Fine fit on the MAJOR LINES (5 mm), located one by one.
 
     After the polynomial and the cell field, the grid may still be off in a band of the sheet:
@@ -771,8 +835,10 @@ def _major_snap(out, pap, R, band_mm=20.0, step_mm=10.0, search_mm=2.2, min_rms_
     if out.ndim == 3:
         # darkness in the channel where the grid shows most (red/pink grid: green and blue);
         # the channel mean almost erases the minor line
-        dk = [np.clip(1.0 - out[..., c].astype(np.float32) / (_bg_max(out[..., c].astype(np.float32)) + 1e-3), 0, 1)
-              for c in range(3)]
+        dk = [
+            np.clip(1.0 - out[..., c].astype(np.float32) / (_bg_max(out[..., c].astype(np.float32)) + 1e-3), 0, 1)
+            for c in range(3)
+        ]
         S = np.max(dk, axis=0)
         # the trace (dark in ALL channels) leaves the measurement: a tall QRS covers much of
         # the 20 mm band and the median would take it for the grid line, exactly where timing
@@ -800,7 +866,7 @@ def _major_snap(out, pap, R, band_mm=20.0, step_mm=10.0, search_mm=2.2, min_rms_
         off = np.full((len(b0s), len(ks)), np.nan)
         con = np.zeros_like(off)
         for i, b0 in enumerate(b0s):
-            band = A[b0:b0 + bh]
+            band = A[b0 : b0 + bh]
             if np.isnan(band).mean() > 0.5:
                 continue
             prof = _nanmedian_axis(band, 0)
@@ -855,7 +921,6 @@ def _major_snap(out, pap, R, band_mm=20.0, step_mm=10.0, search_mm=2.2, min_rms_
     return fields[0][0].astype(np.float32), fields[1][0].astype(np.float32), rms
 
 
-import os as _os
 _SNAP_CON = [float(_os.environ.get("ECGDIG_SNAP_CON", 0.5))]
 _SNAP_OKMIN = [float(_os.environ.get("ECGDIG_SNAP_OKMIN", 0.4))]
 
@@ -897,14 +962,15 @@ def _local_field(out, pap, R, cell_mm: float = 5.0, tile_mm: float = 10.0):
     good = lab == big
     fields = []
     for ph, qq in ((phx, qx), (phy, qy)):
-        d = (ph + R / 2) % R - R / 2                        # signed (wrapped) residual
+        d = (ph + R / 2) % R - R / 2  # signed (wrapped) residual
         u = _unwrap_quality(d, np.where(good, qq, 0), R, 1e-6)
         u[~good] = np.nan
-        u -= R * np.round(np.nanmedian(u) / R)              # the polynomial already zeroed the mean residual
+        u -= R * np.round(np.nanmedian(u) / R)  # the polynomial already zeroed the mean residual
         # vertices that disagree with their neighbours (phase jumped a period or block contaminated)
         win = np.lib.stride_tricks.sliding_window_view(np.pad(u, 1, constant_values=np.nan), (3, 3))
         with np.errstate(all="ignore"):
             import warnings
+
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", RuntimeWarning)
                 med = np.nanmedian(win.reshape(*u.shape, 9), axis=2)
@@ -914,7 +980,7 @@ def _local_field(out, pap, R, cell_mm: float = 5.0, tile_mm: float = 10.0):
     w = np.where(good, q, 0).astype(np.float32)
     rms = float(np.sqrt(np.nanmean(fields[0][0] ** 2 + fields[1][0] ** 2)) / R)
     miss = cv2.GaussianBlur(w, (0, 0), 0.7) < 1e-3
-    sm = [np.where(miss, 0.0, _fill_nan(u, w, 0.7)) for u, _ in fields]   # smooth phase noise
+    sm = [np.where(miss, 0.0, _fill_nan(u, w, 0.7)) for u, _ in fields]  # smooth phase noise
     # Shrinkage (Wiener) by the field's own noise: on flat paper the residual after the
     # polynomial is < 0.01 mm and the measured field is almost only noise, and 0.03 mm of
     # horizontal error on a steep QRS already costs ~0.06 mV. Only what stands out from the noise is applied (creases: 0.3–2 mm).
@@ -922,14 +988,13 @@ def _local_field(out, pap, R, cell_mm: float = 5.0, tile_mm: float = 10.0):
     sigma = 1.4826 * np.median(np.abs(rough)) if rough.size else 0.0
     tau = max(3.0 * sigma, 0.05 * R)
     mag2 = sm[0] ** 2 + sm[1] ** 2
-    gain = cv2.GaussianBlur((mag2 / (mag2 + tau ** 2)).astype(np.float32), (0, 0), 0.7)
+    gain = cv2.GaussianBlur((mag2 / (mag2 + tau**2)).astype(np.float32), (0, 0), 0.7)
     dense = []
     for f in sm:
         f = f * gain
         # samples at the block centres -> dense bilinear field
         x0, y0 = cx[0, 0], cy[0, 0]
-        Fd = cv2.resize(f.astype(np.float32), (f.shape[1] * step, f.shape[0] * step),
-                        interpolation=cv2.INTER_LINEAR)
+        Fd = cv2.resize(f.astype(np.float32), (f.shape[1] * step, f.shape[0] * step), interpolation=cv2.INTER_LINEAR)
         # align: sample (i, j) lands on pixel (y0 + i*step, x0 + j*step)
         Mt = np.float32([[1, 0, x0 - (step - 1) / 2], [0, 1, y0 - (step - 1) / 2]])
         dense.append(cv2.warpAffine(Fd, Mt, (W, H), borderMode=cv2.BORDER_REPLICATE))
@@ -937,7 +1002,7 @@ def _local_field(out, pap, R, cell_mm: float = 5.0, tile_mm: float = 10.0):
 
 
 def _poly_terms(u, v, deg=3):
-    return np.stack([u ** i * v ** j for i in range(deg + 1) for j in range(deg + 1 - i)], 1)
+    return np.stack([u**i * v**j for i in range(deg + 1) for j in range(deg + 1 - i)], 1)
 
 
 def _refine_nonrigid(out, pap, R, return_map=False):
@@ -967,9 +1032,11 @@ def _refine_nonrigid(out, pap, R, return_map=False):
     yy, xx = np.mgrid[0:H:8, 0:W:8].astype(np.float32)
     At = _poly_terms((xx / W - 0.5).ravel(), (yy / H - 0.5).ravel())
     fx_, fy_ = At @ sol[0], At @ sol[1]
+
     # does the polynomial distort the sheet (local scale outside 0.7-1.4 on > 2% of the paper)?
     def _bad(fx, fy):
-        gx_ = (xx.ravel() + fx).reshape(xx.shape); gy_ = (yy.ravel() + fy).reshape(yy.shape)
+        gx_ = (xx.ravel() + fx).reshape(xx.shape)
+        gy_ = (yy.ravel() + fy).reshape(yy.shape)
         dxu, dxv = np.gradient(gx_, 8.0, axis=1), np.gradient(gx_, 8.0, axis=0)
         dyu, dyv = np.gradient(gy_, 8.0, axis=1), np.gradient(gy_, 8.0, axis=0)
         det = dxu * dyv - dxv * dyu
@@ -977,6 +1044,7 @@ def _refine_nonrigid(out, pap, R, return_map=False):
         if not pm_.any():
             return False
         return float(np.mean((det[pm_] < 0.7) | (det[pm_] > 1.4))) > 0.02
+
     if NONRIGID_CLIP[0] and _bad(fx_, fy_):
         # the cubic polynomial extrapolates far from the good blocks (out-of-focus corner,
         # border): the displacement is kept within the range it has over the measured blocks

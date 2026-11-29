@@ -4,18 +4,24 @@ A layout is a list of rows; each row is a list of leads that split the displayed
 equally (e.g. 3x4 -> 4 leads of 2.5 s per row at 25 mm/s). "-aVR" is the inverted lead of
 the Cabrera system.
 """
+
 from __future__ import annotations
 
 import numpy as np
 
 LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
-LEAD_NAMES = LEADS + ["-aVR"]                # names that may be printed on a page
+LEAD_NAMES = LEADS + ["-aVR"]  # names that may be printed on a page
 LIMB = {"I", "II", "III", "aVR", "aVL", "aVF", "-aVR"}
 
 # each limb lead as a combination of (I, II)  [Einthoven/Goldberger]
 LIMB_COEF = {
-    "I": (1.0, 0.0), "II": (0.0, 1.0), "III": (-1.0, 1.0),
-    "aVR": (-0.5, -0.5), "aVL": (1.0, -0.5), "aVF": (-0.5, 1.0), "-aVR": (0.5, 0.5),
+    "I": (1.0, 0.0),
+    "II": (0.0, 1.0),
+    "III": (-1.0, 1.0),
+    "aVR": (-0.5, -0.5),
+    "aVL": (1.0, -0.5),
+    "aVF": (-0.5, 1.0),
+    "-aVR": (0.5, 0.5),
 }
 
 _STD_3x4 = [["I", "aVR", "V1", "V4"], ["II", "aVL", "V2", "V5"], ["III", "aVF", "V3", "V6"]]

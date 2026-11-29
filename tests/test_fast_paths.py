@@ -1,19 +1,20 @@
 """The speed shortcuts must give the same result as the reference computations."""
+
 import warnings
 
 import numpy as np
 import pytest
 
-from ecgdig.geometry import _nanmedian_axis, _nanmedian3x3
 from ecgdig.extract import _median5_cells, column_runs, viterbi_track
+from ecgdig.geometry import _nanmedian3x3, _nanmedian_axis
 
 
 def test_nanmedian_axis_matches_numpy():
     rng = np.random.default_rng(0)
     a = rng.random((37, 50)).astype(np.float32)
     a[rng.random(a.shape) < 0.3] = np.nan
-    a[:, 7] = np.nan                         # whole column NaN
-    a[:36, 9] = np.nan                       # a single value
+    a[:, 7] = np.nan  # whole column NaN
+    a[:36, 9] = np.nan  # a single value
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         ref = np.nanmedian(a, axis=0)
@@ -25,6 +26,7 @@ def test_nanmedian_axis_matches_numpy():
 
 def test_nanmedian3x3_matches_generic_filter():
     from scipy.ndimage import generic_filter
+
     rng = np.random.default_rng(1)
     f = rng.normal(size=(12, 17))
     f[rng.random(f.shape) < 0.25] = np.nan
@@ -38,6 +40,7 @@ def test_nanmedian3x3_matches_generic_filter():
 
 def test_median5_cells_matches_scipy():
     from scipy.ndimage import median_filter
+
     rng = np.random.default_rng(2)
     cells = rng.random((9, 11, 6, 6)).astype(np.float32)
     ref = median_filter(cells, size=(5, 5, 1, 1), mode="nearest")
@@ -59,9 +62,9 @@ def _column_runs_ref(B, D, ya, yb, xa, xb):
             e = np.array([e[grp == g].max() for g in range(grp.max() + 1)])
         col = []
         for a, b in zip(s, e):
-            w = subD[a:b + 1, j].astype(np.float64)
+            w = subD[a : b + 1, j].astype(np.float64)
             m = w.sum() + 1e-9
-            col.append((a + ya, b + ya, float((w * yy[a:b + 1]).sum() / m), float(m)))
+            col.append((a + ya, b + ya, float((w * yy[a : b + 1]).sum() / m), float(m)))
         if len(col) > 1:
             big = [c for c in col if c[3] >= 0.6]
             col = big or col
@@ -90,7 +93,7 @@ def test_column_runs_band_past_the_image():
     B = np.zeros((20, 10), bool)
     B[15:, 4] = True
     D = B.astype(np.float32)
-    got = column_runs(B, D, 10, 40, 0, 10)      # yb goes past the end: the band is clipped
-    (top, bot, cen, mass), = got[4]
+    got = column_runs(B, D, 10, 40, 0, 10)  # yb goes past the end: the band is clipped
+    ((top, bot, cen, mass),) = got[4]
     assert (top, bot) == (15, 19) and cen == pytest.approx(17.0) and mass == pytest.approx(5.0)
     assert all(not c for i, c in enumerate(got) if i != 4)

@@ -1,4 +1,5 @@
 """Row starts extended over a chain of trace pieces holding beats."""
+
 import numpy as np
 
 from ecgdig.digitize import _extend_ext_on_d
@@ -6,13 +7,13 @@ from ecgdig.digitize import _extend_ext_on_d
 
 def _page(beats=(320, 420), gap_at=None, tall=True):
     B = np.zeros((200, 3000), bool)
-    B[100, 500:2500] = True                      # the row's long stretch
-    for x in range(300, 500, 40):                 # faint start broken into pieces
-        B[100, x:x + 15] = True
-    for x in beats:                               # QRS: 6 mm tall
-        B[70:131 if tall else 85, x:x + 4] = True
+    B[100, 500:2500] = True  # the row's long stretch
+    for x in range(300, 500, 40):  # faint start broken into pieces
+        B[100, x : x + 15] = True
+    for x in beats:  # QRS: 6 mm tall
+        B[70 : 131 if tall else 85, x : x + 4] = True
     if gap_at is not None:
-        B[:, gap_at:gap_at + 150] = False         # 15 mm without ink
+        B[:, gap_at : gap_at + 150] = False  # 15 mm without ink
     return B
 
 
@@ -46,9 +47,9 @@ def test_rows_must_move_together():
     for y in (100, 300):
         B[y, 500:2500] = True
     for x in range(300, 500, 40):
-        B[100, x:x + 15] = True
+        B[100, x : x + 15] = True
     for x in (320, 420):
-        B[70:131, x:x + 4] = True
+        B[70:131, x : x + 4] = True
     # only the first of two rows has the faint start: not a page start, the rows stay
     out = _extend_ext_on_d(B, [100, 300], [(500, 2500), (500, 2500)], [None, None], 40, 10.0)
     assert out == [(500, 2500), (500, 2500)]
@@ -56,5 +57,7 @@ def test_rows_must_move_together():
 
 def test_landscape_sheet():
     from ecgdig.digitize import _landscape
-    pap = np.zeros((210, 297), np.uint8); pap[5:200, 5:290] = 1
+
+    pap = np.zeros((210, 297), np.uint8)
+    pap[5:200, 5:290] = 1
     assert _landscape(pap) and not _landscape(pap.T)

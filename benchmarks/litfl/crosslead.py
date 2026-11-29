@@ -14,6 +14,7 @@ rhythm strip runs under every column. That gives checks that need no truth:
 Input: `per_segment` of digitize(..., return_debug=True): lead -> list of full-length arrays (NaN
 outside the segment), the first one from the grid, a second II from the rhythm strip.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -41,6 +42,7 @@ def _slope(x, fs=FS):
 def qrs_times(x, fs=FS):
     """QRS instants (s) of one segment: peaks of the slope smoothed over 40 ms."""
     from scipy.signal import find_peaks
+
     f = np.isfinite(x)
     if f.sum() < 0.5 * fs:
         return None, None
@@ -50,7 +52,7 @@ def qrs_times(x, fs=FS):
     y = np.where(np.isfinite(y), y, np.nanmedian(y))
     d = np.abs(np.gradient(y)) * fs
     e = np.convolve(d, np.ones(20) / 20, "same")
-    h = max(float(np.percentile(e, 99)) * 0.4, 3.0)    # mV/s: T waves stay well below a QRS
+    h = max(float(np.percentile(e, 99)) * 0.4, 3.0)  # mV/s: T waves stay well below a QRS
     p, _ = find_peaks(e, height=h, distance=int(0.28 * fs))
     return (p + a) / fs, (a / fs, b / fs)
 
@@ -83,7 +85,7 @@ def analyse(ps, fs=FS):
         idx = np.where(m)[0]
         E = [_slope(x, fs) for x in X]
         Eref = []
-        for ej in E:   # a lead's typical QRS slope: the 99th percentile of its smoothed slope
+        for ej in E:  # a lead's typical QRS slope: the 99th percentile of its smoothed slope
             Eref.append(float(np.nanpercentile(ej, 99)) if np.isfinite(ej).any() else 0.0)
         for s0 in range(idx[0], idx[-1] - w, w):
             sl = slice(s0, s0 + w)
@@ -102,12 +104,13 @@ def analyse(ps, fs=FS):
                 j = int(np.argmin(ratio))
                 if ratio[j] > 0.5 or sorted(ratio)[1] < 2 * ratio[j]:
                     j = None
-                out["bursts"].append(dict(trio=nm, t=round(s0 / fs, 2), res_mv=round(r, 2),
-                                          lead=trio[j][0] if j is not None else "?"))
+                out["bursts"].append(
+                    dict(trio=nm, t=round(s0 / fs, 2), res_mv=round(r, 2), lead=trio[j][0] if j is not None else "?")
+                )
     # lag: the time shift of each lead (others fixed) that best closes its trio; a row read
     # early or late shows up as a biphasic residual at every QRS, removed by the shift
     out["lag_ms"] = {}
-    for nm, trio in TRIOS.items():
+    for trio in TRIOS.values():
         X = [_seg(ps, l) for l, _ in trio]
         if any(x is None for x in X):
             continue
@@ -119,7 +122,7 @@ def analyse(ps, fs=FS):
         r0 = float(np.sqrt(np.mean(base[mb] ** 2)))
         for j, (l, _) in enumerate(trio):
             best = (r0, 0)
-            for L in range(-25, 26):          # +-50 ms
+            for L in range(-25, 26):  # +-50 ms
                 Y = list(X)
                 Y[j] = np.roll(X[j], L)
                 e = sum(ci * y for ci, y in zip(c, Y))
@@ -139,8 +142,11 @@ def analyse(ps, fs=FS):
             if t is not None:
                 beats[(l, k)] = (t, span)
     for key, (t, span) in beats.items():
-        others = [tt[(tt >= span[0]) & (tt <= span[1])] for k2, (tt, sp2) in beats.items()
-                  if k2 != key and sp2[0] < span[1] and sp2[1] > span[0]]
+        others = [
+            tt[(tt >= span[0]) & (tt <= span[1])]
+            for k2, (tt, sp2) in beats.items()
+            if k2 != key and sp2[0] < span[1] and sp2[1] > span[0]
+        ]
         others = [o for o in others if len(o)]
         if not others or len(t) == 0:
             continue
@@ -149,36 +155,44 @@ def analyse(ps, fs=FS):
         # beats the others agree on (in at least half of them) that this lead does not have
         cons = []
         for x in np.unique(np.round(ref, 2)):
-            if sum(np.any(np.abs(o - x) <= 0.06) for o in others) >= max(1, len(others) / 2) and \
-               span[0] + 0.1 < x < span[1] - 0.1:
+            if (
+                sum(np.any(np.abs(o - x) <= 0.06) for o in others) >= max(1, len(others) / 2)
+                and span[0] + 0.1 < x < span[1] - 0.1
+            ):
                 cons.append(x)
         cons = np.array(sorted(set(np.round(cons, 1))))
         # lost: at a beat the others agree on, this lead's slope stays far below its own beats
         # (a missing or flattened QRS), not merely under the detector's threshold
         x_ = np.asarray(ps[key[0]][key[1]], float)
         e_ = _slope(x_, fs)
-        own = [np.nanmax(e_[max(0, int((u - 0.04) * fs)):int((u + 0.04) * fs)]) for u in t]
+        own = [np.nanmax(e_[max(0, int((u - 0.04) * fs)) : int((u + 0.04) * fs)]) for u in t]
         ref_e = float(np.nanmedian(own)) if own else 0.0
         lost_t = []
         for x in cons:
             if np.any(np.abs(t - x) <= 0.08):
                 continue
-            seg_ = e_[max(0, int((x - 0.06) * fs)):int((x + 0.06) * fs)]
-            if ref_e > 10 and (not np.isfinite(seg_).any() or np.nanmax(seg_) < 0.3 * ref_e):   # mV/s
+            seg_ = e_[max(0, int((x - 0.06) * fs)) : int((x + 0.06) * fs)]
+            if ref_e > 10 and (not np.isfinite(seg_).any() or np.nanmax(seg_) < 0.3 * ref_e):  # mV/s
                 lost_t.append(round(float(x), 2))
         lost = len(lost_t)
         name = key[0] if key[1] == 0 else f"{key[0]}#{key[1]}"
-        out["timing"][name] = dict(beats=int(len(t)), med_ms=round(float(np.median(off)), 1) if len(off) else None,
-                                   extra=missing, lost=lost, lost_t=lost_t)
+        out["timing"][name] = dict(
+            beats=int(len(t)),
+            med_ms=round(float(np.median(off)), 1) if len(off) else None,
+            extra=missing,
+            lost=lost,
+            lost_t=lost_t,
+        )
     a, b = _seg(ps, "II", 0), _seg(ps, "II", 1)
     if a is not None and b is not None:
         m = np.isfinite(a) & np.isfinite(b)
         if m.sum() > fs:
             idx = np.where(m)[0]
             best, lag = -2.0, 0
-            for L in range(-60, 61, 2):   # +-120 ms
+            for L in range(-60, 61, 2):  # +-120 ms
                 i0, i1 = max(idx[0], idx[0] + L), min(idx[-1], idx[-1] + L)
-                xa = a[i0:i1]; xb = b[i0 - L:i1 - L]
+                xa = a[i0:i1]
+                xb = b[i0 - L : i1 - L]
                 mm = np.isfinite(xa) & np.isfinite(xb)
                 if mm.sum() < fs // 2:
                     continue
@@ -208,8 +222,10 @@ def flags(cl, lag_ms=30, closure=0.5):
         if v["lost"]:
             f.append(f"{l} lost the QRS at {', '.join(f'{u:g}' for u in v['lost_t'][:4])} s")
     for l, v in cl.get("lag_ms", {}).items():
-        if 10 <= abs(v["lag"]) < 50 and v["res_shifted"] < 0.7 * v["res"]:   # 50: the search edge
-            f.append(f"{l} read {v['lag']:+.0f} ms off its column (closure {v['res']} -> {v['res_shifted']} mV shifted)")
+        if 10 <= abs(v["lag"]) < 50 and v["res_shifted"] < 0.7 * v["res"]:  # 50: the search edge
+            f.append(
+                f"{l} read {v['lag']:+.0f} ms off its column (closure {v['res']} -> {v['res_shifted']} mV shifted)"
+            )
     if cl.get("rhythm_lag_ms") and abs(cl["rhythm_lag_ms"]) > lag_ms:
         f.append(f"grid II vs rhythm II {cl['rhythm_lag_ms']:+.0f} ms")
     return f
@@ -218,8 +234,10 @@ def flags(cl, lag_ms=30, closure=0.5):
 def plot(ps, cl, path, title=""):
     """Limb and Goldberger trios with their closure residual, and the QRS instants of every lead."""
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     t = np.arange(5000) / FS
     fig, ax = plt.subplots(3, 1, figsize=(16, 9))
     for a, (nm, trio) in zip(ax[:2], TRIOS.items()):
@@ -241,8 +259,14 @@ def plot(ps, cl, path, title=""):
         a.grid(alpha=0.3)
         a.set_ylabel(f"{nm} (mV) {cl['closure'].get(nm, '')}")
     a = ax[2]
-    names = sorted(ps, key=lambda l: ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"].index(l)
-                   if l in ("I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6") else 99)
+    names = sorted(
+        ps,
+        key=lambda l: (
+            ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"].index(l)
+            if l in ("I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6")
+            else 99
+        ),
+    )
     yl = []
     for l in names:
         for k, x in enumerate(ps[l]):

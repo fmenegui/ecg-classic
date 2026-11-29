@@ -12,6 +12,7 @@ itself (vertical trace profile on flat stretches).
 
 No learning: it is the "inverse renderer" with a physical pen + blur model.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -27,7 +28,8 @@ def _densify(x, y, ds):
 
 
 def _normals(cx, cy):
-    tx = np.gradient(cx); ty = np.gradient(cy)
+    tx = np.gradient(cx)
+    ty = np.gradient(cy)
     nrm = np.hypot(tx, ty) + 1e-9
     return -ty / nrm, tx / nrm
 
@@ -37,12 +39,16 @@ def _pav(y):
     point, block label per point)."""
     vals, wts, cnt = [], [], []
     for v in y:
-        vals.append(float(v)); wts.append(1.0); cnt.append(1)
+        vals.append(float(v))
+        wts.append(1.0)
+        cnt.append(1)
         while len(vals) > 1 and vals[-2] > vals[-1]:
             w = wts[-2] + wts[-1]
             v2 = (vals[-2] * wts[-2] + vals[-1] * wts[-1]) / w
             c2 = cnt[-2] + cnt[-1]
-            vals.pop(); wts.pop(); cnt.pop()
+            vals.pop()
+            wts.pop()
+            cnt.pop()
             vals[-1], wts[-1], cnt[-1] = v2, w, c2
     out = np.repeat(vals, cnt)
     lab = np.repeat(np.arange(len(vals)), cnt)
@@ -73,8 +79,10 @@ def monotone_order(cx, cy, spread=0.3):
 def estimate_psf(D, xs, yc, rad, n_max=400):
     """(a, sigma) from the vertical ink profile on flat trace columns."""
     from scipy.optimize import least_squares
+
     H, W = D.shape
-    xs = np.asarray(xs); yc = np.asarray(yc)
+    xs = np.asarray(xs)
+    yc = np.asarray(yc)
     flat = np.r_[False, (np.abs(np.diff(yc)) < 0.3)] & np.r_[(np.abs(np.diff(yc)) < 0.3), False]
     idx = np.nonzero(flat & np.isfinite(yc))[0]
     if len(idx) < 10:
@@ -83,15 +91,18 @@ def estimate_psf(D, xs, yc, rad, n_max=400):
     h = int(max(6, 4 * rad + 4))
     prof, off = [], []
     for i in idx:
-        x = int(round(xs[i])); y0 = yc[i]
+        x = int(round(xs[i]))
+        y0 = yc[i]
         if not (0 <= x < W):
             continue
         ys = np.arange(int(y0) - h, int(y0) + h + 1)
         ys = ys[(ys >= 0) & (ys < H)]
-        prof.append(D[ys, x].astype(float)); off.append(ys - y0)
+        prof.append(D[ys, x].astype(float))
+        off.append(ys - y0)
     if not prof:
         return None
-    p = np.concatenate(prof); o = np.concatenate(off)
+    p = np.concatenate(prof)
+    o = np.concatenate(off)
 
     def model(th):
         A, s = th
@@ -108,14 +119,16 @@ def estimate_psf(D, xs, yc, rad, n_max=400):
 # machine was cut before the deterministic work limit, so the output depended on the machine
 SYNTH_BUDGET = [30.0]
 SYNTH_MAXWORK = [3e7]
-SYNTH_WORK = [2e8]      # point-pixel pairs x iterations per segment (deterministic limit)
+SYNTH_WORK = [2e8]  # point-pixel pairs x iterations per segment (deterministic limit)
 
 
-def synth_refine(D, xg, yg, rad, n_iter=60, ds=0.5, lam=2.0, max_shift=1.5, max_rad=2.0, order="sort",
-                 time_budget=None):
+def synth_refine(
+    D, xg, yg, rad, n_iter=60, ds=0.5, lam=2.0, max_shift=1.5, max_rad=2.0, order="sort", time_budget=None
+):
     """Refine the curve points (xg, yg) by matching the rendered trace to D.
     Returns new (x, y), sorted in x, or the inputs if the fit is not reliable."""
-    xg = np.asarray(xg, float); yg = np.asarray(yg, float)
+    xg = np.asarray(xg, float)
+    yg = np.asarray(yg, float)
     ok = np.isfinite(xg) & np.isfinite(yg)
     xg, yg = xg[ok], yg[ok]
     if len(xg) < 20:
@@ -140,22 +153,26 @@ def synth_refine(D, xg, yg, rad, n_iter=60, ds=0.5, lam=2.0, max_shift=1.5, max_
     n1 = len(o1)
     npair = n1 * n1
     # work region: rectangle around the curve
-    x0 = max(0, int(np.floor(cx0.min())) - rk - 2); x1 = min(W, int(np.ceil(cx0.max())) + rk + 3)
-    y0 = max(0, int(np.floor(cy0.min())) - rk - 2); y1 = min(H, int(np.ceil(cy0.max())) + rk + 3)
+    x0 = max(0, int(np.floor(cx0.min())) - rk - 2)
+    x1 = min(W, int(np.ceil(cx0.max())) + rk + 3)
+    y0 = max(0, int(np.floor(cy0.min())) - rk - 2)
+    y1 = min(H, int(np.ceil(cy0.max())) + rk + 3)
     Dp = D[y0:y1, x0:x1].astype(float)
     h, w = Dp.shape
     # only pixels near the initial curve count (tube): the rest may be another trace/text
     tube = np.zeros((h, w), bool)
-    bx = np.clip(np.round(cx0).astype(int) - x0, 0, w - 1); by = np.clip(np.round(cy0).astype(int) - y0, 0, h - 1)
+    bx = np.clip(np.round(cx0).astype(int) - x0, 0, w - 1)
+    by = np.clip(np.round(cy0).astype(int) - y0, 0, h - 1)
     tube[by, bx] = True
     from scipy.ndimage import binary_dilation
+
     tube = binary_dilation(tube, iterations=rk + 1)
     nx, ny = _normals(cx0, cy0)
     delta = np.zeros(K)
     lr = 0.5 / (a * a + 1e-9)
 
     CH = max(1, 400000 // npair)  # points per block: bounds memory (~400k pairs)
-    pat = (o1[:, None] * w + o1[None, :]).ravel()   # index offset of each neighbour (y, x)
+    pat = (o1[:, None] * w + o1[None, :]).ravel()  # index offset of each neighbour (y, x)
     inv2 = 0.5 / (sig * sig)
 
     def _blocks(fx, fy):
@@ -165,19 +182,26 @@ def synth_refine(D, xg, yg, rad, n_iter=60, ds=0.5, lam=2.0, max_shift=1.5, max_
         serve both rendering AND gradient: they used to be recomputed in both passes."""
         out = []
         for c0 in range(0, K, CH):
-            fxc, fyc = fx[c0:c0 + CH], fy[c0:c0 + CH]
-            ix = np.floor(fxc).astype(np.int64); iy = np.floor(fyc).astype(np.int64)
-            px = ix[:, None] + o1[None, :]                                  # (k, n1)
+            fxc, fyc = fx[c0 : c0 + CH], fy[c0 : c0 + CH]
+            ix = np.floor(fxc).astype(np.int64)
+            iy = np.floor(fyc).astype(np.int64)
+            px = ix[:, None] + o1[None, :]  # (k, n1)
             py = iy[:, None] + o1[None, :]
-            dx = px - fxc[:, None]; dy = py - fyc[:, None]
-            ex = np.exp(-inv2 * dx * dx); ey = a * np.exp(-inv2 * dy * dy)
+            dx = px - fxc[:, None]
+            dy = py - fyc[:, None]
+            ex = np.exp(-inv2 * dx * dx)
+            ey = a * np.exp(-inv2 * dy * dy)
             if ix.min() >= rk and ix.max() < w - rk and iy.min() >= rk and iy.max() < h - rk:
                 # common case (the region has a margin around the curve): everything inside
-                idx = (iy * w + ix)[:, None] + pat[None, :]                 # (k, n1*n1)
+                idx = (iy * w + ix)[:, None] + pat[None, :]  # (k, n1*n1)
             else:
-                inx = (px >= 0) & (px < w); iny = (py >= 0) & (py < h)
-                ex = np.where(inx, ex, 0.0); ey = np.where(iny, ey, 0.0)    # outside the region: weight 0
-                idx = ((np.clip(py, 0, h - 1) * w)[:, :, None] + np.clip(px, 0, w - 1)[:, None, :]).reshape(len(ix), npair)
+                inx = (px >= 0) & (px < w)
+                iny = (py >= 0) & (py < h)
+                ex = np.where(inx, ex, 0.0)
+                ey = np.where(iny, ey, 0.0)  # outside the region: weight 0
+                idx = ((np.clip(py, 0, h - 1) * w)[:, :, None] + np.clip(px, 0, w - 1)[:, None, :]).reshape(
+                    len(ix), npair
+                )
             gv = (ey[:, :, None] * ex[:, None, :]).reshape(len(ix), npair)
             out.append((c0, idx, gv, dx, dy))
         return out
@@ -190,14 +214,16 @@ def synth_refine(D, xg, yg, rad, n_iter=60, ds=0.5, lam=2.0, max_shift=1.5, max_
     # any machine. The wall-clock limit is only an emergency brake.
     n_iter = int(max(8, min(n_iter, SYNTH_WORK[0] // max(1, K * npair))))
     import time as _time
+
     t_start = _time.time()
     prev = None
     for it in range(n_iter):
         if _time.time() - t_start > time_budget:
             break
-        cx = cx0 + delta * nx; cy = cy0 + delta * ny
+        cx = cx0 + delta * nx
+        cy = cy0 + delta * ny
         blocks = _blocks(cx - x0, cy - y0)
-        if len(blocks) == 1:   # one block: the sum is the single bincount (0 + x == x)
+        if len(blocks) == 1:  # one block: the sum is the single bincount (0 + x == x)
             S = np.bincount(blocks[0][1].ravel(), weights=blocks[0][2].ravel(), minlength=h * w)
         else:
             S = np.zeros(h * w)
@@ -217,15 +243,16 @@ def synth_refine(D, xg, yg, rad, n_iter=60, ds=0.5, lam=2.0, max_shift=1.5, max_
         s2 = sig * sig
         grad = np.empty(K)
         for c0, idx, gv, dx, dy in blocks:
-            coef = (np.take(G2, idx) * gv / s2).reshape(len(dx), n1, n1)   # (k, n1[y], n1[x])
+            coef = (np.take(G2, idx) * gv / s2).reshape(len(dx), n1, n1)  # (k, n1[y], n1[x])
             gx = np.einsum("kji,ki->k", coef, dx)
             gy = np.einsum("kji,kj->k", coef, dy)
-            grad[c0:c0 + len(gx)] = gx * nx[c0:c0 + len(gx)] + gy * ny[c0:c0 + len(gx)]
+            grad[c0 : c0 + len(gx)] = gx * nx[c0 : c0 + len(gx)] + gy * ny[c0 : c0 + len(gx)]
         # second-order regularization (smooth curve at the scale of ~1 px of arc)
         lap = np.r_[0.0, delta[:-2] - 2 * delta[1:-1] + delta[2:], 0.0]
         delta = delta - lr * grad + lr * lam * a * a * lap
         delta = np.clip(delta, -max_shift, max_shift)
-    cx = cx0 + delta * nx; cy = cy0 + delta * ny
+    cx = cx0 + delta * nx
+    cy = cy0 + delta * ny
     if order == "monotone":
         return monotone_order(cx, cy)
     o = np.argsort(cx, kind="stable")

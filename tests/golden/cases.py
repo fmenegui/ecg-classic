@@ -6,6 +6,7 @@ Regenerate (only for a deliberate change of the output, stated in the commit):
     python tests/golden/make_golden.py            # CI cases (synthetic, LITFL, tiny networks)
     python tests/golden/make_golden.py --local    # also the trained networks (local paths)
 """
+
 from __future__ import annotations
 
 import glob
@@ -34,37 +35,56 @@ CASES = [
     ("litfl_0081", ("litfl", "0081"), {}, ""),
     ("tiny_row_syn", ("synth", 12, "3x4+1", "medium"), {"row_model": "{tiny}/row.onnx"}, "tiny"),
     ("tiny_row_litfl", ("litfl", "0002"), {"row_model": "{tiny}/row.onnx"}, "tiny"),
-    ("tiny_page_syn", ("synth", 13, "6x2", "medium"),
-     {"row_model": "{tiny}/row.onnx", "page_model": "{tiny}/page.onnx"}, "tiny"),
-    ("real_hybrid_syn", ("synth", 12, "3x4+1", "medium"),
-     {"row_model": "{local}/row_step1.onnx", "page_model": "{local}/page3.onnx"}, "local"),
-    ("real_hybrid_0002", ("litfl", "0002"),
-     {"row_model": "{local}/row_step1.onnx", "page_model": "{local}/page3.onnx"}, "local"),
-    ("real_hybrid_0081", ("litfl", "0081"),
-     {"row_model": "{local}/row_step1.onnx", "page_model": "{local}/page3.onnx"}, "local"),
+    (
+        "tiny_page_syn",
+        ("synth", 13, "6x2", "medium"),
+        {"row_model": "{tiny}/row.onnx", "page_model": "{tiny}/page.onnx"},
+        "tiny",
+    ),
+    (
+        "real_hybrid_syn",
+        ("synth", 12, "3x4+1", "medium"),
+        {"row_model": "{local}/row_step1.onnx", "page_model": "{local}/page3.onnx"},
+        "local",
+    ),
+    (
+        "real_hybrid_0002",
+        ("litfl", "0002"),
+        {"row_model": "{local}/row_step1.onnx", "page_model": "{local}/page3.onnx"},
+        "local",
+    ),
+    (
+        "real_hybrid_0081",
+        ("litfl", "0081"),
+        {"row_model": "{local}/row_step1.onnx", "page_model": "{local}/page3.onnx"},
+        "local",
+    ),
 ]
 
 
 def page(spec):
     if spec[0] == "synth":
         from ecgdig.synth import render, synth_signals
+
         _, seed, layout, degrade = spec[:4]
         rng = np.random.default_rng(seed)
         sig = synth_signals(rng)
         img, _, _ = render(sig, rng, degrade=degrade, layout=layout)
-        if len(spec) > 4:   # extra Gaussian blur (px), for the restoration path
+        if len(spec) > 4:  # extra Gaussian blur (px), for the restoration path
             import cv2
+
             img = cv2.GaussianBlur(img, (0, 0), spec[4])
         return img
     import cv2
+
     p = glob.glob(os.path.join(LITFL, f"img_{spec[1]}.*"))[0]
     return cv2.imread(p, cv2.IMREAD_COLOR)
 
 
 def config(kw, tiny_dir):
     from ecgdig import Config
-    kw = {k: (v.format(tiny=tiny_dir, local=LOCAL_MODELS) if isinstance(v, str) else v)
-          for k, v in kw.items()}
+
+    kw = {k: (v.format(tiny=tiny_dir, local=LOCAL_MODELS) if isinstance(v, str) else v) for k, v in kw.items()}
     return Config(**kw)
 
 
@@ -74,10 +94,10 @@ def local_available():
 
 def run(name, spec, kw, tiny_dir):
     from ecgdig import digitize
+
     r = digitize(page(spec), config(kw, tiny_dir))
     s = np.asarray(r["signals"], np.float64)
-    return dict(signals=s.astype(np.float32), layout=str(r.get("layout")),
-                digest=digest(s))
+    return dict(signals=s.astype(np.float32), layout=str(r.get("layout")), digest=digest(s))
 
 
 def digest(s):

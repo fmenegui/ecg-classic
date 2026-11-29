@@ -16,6 +16,7 @@ and compared with two ceilings computed from the truth alone: the signal sampled
 back to 500 Hz. What remains after every stage is the shape of the trace. Scores are the
 PMcardio-style mean of segment dB and the Kaggle-style 10 log10 of the mean page linear SNR.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -83,7 +84,7 @@ def decompose(g, p):
     out["shift"], d = best
     c = (n - 1) / 2
     best = (out["shift"], 1.0, d)
-    for k in np.arange(0.98, 1.0201, 0.001):     # scale with its own best shift (joint search)
+    for k in np.arange(0.98, 1.0201, 0.001):  # scale with its own best shift (joint search)
         for d_ in np.arange(-1.5, 1.5001, 0.1):
             s = _snr(g, _resample(p, c + (t0 - c) * k + d_))
             if s is not None and s > best[0]:
@@ -99,7 +100,8 @@ def decompose(g, p):
     m = np.isfinite(q)
     A = np.stack([q[m], np.ones(m.sum())], 1)
     coef, *_ = np.linalg.lstsq(A, g[m], rcond=None)
-    q2 = np.full(n, np.nan); q2[m] = A @ coef
+    q2 = np.full(n, np.nan)
+    q2[m] = A @ coef
     out["gain"] = max(out["scale"], _snr(g, q2))
     out["ceil10"] = ceiling(g, 2)
     out["ceil20"] = ceiling_half(g)
@@ -111,7 +113,7 @@ def ceiling_half(g):
     offsets (column centres between samples) and interpolate back."""
     n = len(g)
     i = np.arange(n, dtype=float)
-    mid = (g[:-1] + g[1:]) / 2   # a column centred between two samples sees their mean
+    mid = (g[:-1] + g[1:]) / 2  # a column centred between two samples sees their mean
     return _snr(g, np.interp(i, i[:-1] + 0.5, mid))
 
 
@@ -152,7 +154,7 @@ def main():
     for st in stages:
         seg = [r.get(st, 0.0) if r.get(st) is not None else 0.0 for r in rows]
         lin = []
-        for k, rs in by.items():
+        for _k, rs in by.items():
             sp = sum(r["e"] for r in rs)
             npow = sum(r["e"] / 10 ** ((r.get(st) or 0.0) / 10) for r in rs)
             lin.append(sp / max(npow, 1e-12))

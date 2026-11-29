@@ -1,9 +1,10 @@
 """Quick regression: 2 synthetic ECGs per degradation level must exceed a minimum SNR."""
+
 import numpy as np
 import pytest
 
-from ecgdig.synth import synth_signals, render
 from ecgdig.digitize import digitize
+from ecgdig.synth import render, synth_signals
 
 
 def _snr(gt, pr, shown):
@@ -11,7 +12,7 @@ def _snr(gt, pr, shown):
     for i in range(12):
         m = shown[i] & ~np.isnan(pr[i])
         e = gt[i][m] - pr[i][m]
-        vals.append(10 * np.log10((gt[i][m] ** 2).sum() / (e ** 2).sum()))
+        vals.append(10 * np.log10((gt[i][m] ** 2).sum() / (e**2).sum()))
     return float(np.mean(vals))
 
 
@@ -31,6 +32,7 @@ def test_fold_local_field():
     polynomial. (Since the major/minor grid-line snapping was added, the polynomial alone also
     follows this crease, so the margin between the two is now small.)"""
     from ecgdig.digitize import Config
+
     rng = np.random.default_rng(101)
     sig = synth_signals(rng)
     img, shown, _ = render(sig, rng, degrade="fold")

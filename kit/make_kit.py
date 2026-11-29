@@ -20,13 +20,12 @@ Records: PTB-XL 1.0.3 (CC-BY 4.0), 500 Hz, from the chosen strat folds. Never a 
 another record of the same patient, nor a record whose lead II matches an evaluation ECG
 (hybrid/ptbxl/eval_*_lead2.npz, the same rule as the training bank).
 """
+
 from __future__ import annotations
 
 import argparse
 import csv
-import io
 import json
-import os
 import random
 import urllib.request
 from pathlib import Path
@@ -35,10 +34,10 @@ import numpy as np
 
 BASE = "https://physionet.org/files/ptb-xl/1.0.3/"
 LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
-PAGE_W, PAGE_H = 297.0, 210.0          # A4 landscape, mm
-SPEED, GAIN = 25.0, 10.0               # mm/s, mm/mV
+PAGE_W, PAGE_H = 297.0, 210.0  # A4 landscape, mm
+SPEED, GAIN = 25.0, 10.0  # mm/s, mm/mV
 FS = 500
-MARKER_MM, MARKER_OFF = 14.0, 7.0      # marker side and its distance to the page edges
+MARKER_MM, MARKER_OFF = 14.0, 7.0  # marker side and its distance to the page edges
 # page grid area (mm)
 GX0, GX1, GY0, GY1 = 12.0, 285.0, 26.0, 186.0
 
@@ -46,13 +45,19 @@ LAYOUTS = {
     # rows of (lead, column); columns split the 10 s; "R:<lead>" is a 10 s rhythm strip
     "3x4+1R": [["I", "aVR", "V1", "V4"], ["II", "aVL", "V2", "V5"], ["III", "aVF", "V3", "V6"], ["R:II"]],
     "3x4": [["I", "aVR", "V1", "V4"], ["II", "aVL", "V2", "V5"], ["III", "aVF", "V3", "V6"]],
-    "3x4+3R": [["I", "aVR", "V1", "V4"], ["II", "aVL", "V2", "V5"], ["III", "aVF", "V3", "V6"],
-               ["R:V1"], ["R:II"], ["R:V5"]],
+    "3x4+3R": [
+        ["I", "aVR", "V1", "V4"],
+        ["II", "aVL", "V2", "V5"],
+        ["III", "aVF", "V3", "V6"],
+        ["R:V1"],
+        ["R:II"],
+        ["R:V5"],
+    ],
     "6x2": [["I", "V1"], ["II", "V2"], ["III", "V3"], ["aVR", "V4"], ["aVL", "V5"], ["aVF", "V6"]],
     "6x2+1R": [["I", "V1"], ["II", "V2"], ["III", "V3"], ["aVR", "V4"], ["aVL", "V5"], ["aVF", "V6"], ["R:II"]],
     "12x1": [[l] for l in LEADS],
 }
-GRIDS = {   # (minor colour, major colour)
+GRIDS = {  # (minor colour, major colour)
     "red": ("#f4b6b6", "#e06666"),
     "pink": ("#f8cde0", "#e58bb4"),
     "green": ("#b9e0c0", "#5fae6e"),
@@ -64,19 +69,21 @@ GRIDS = {   # (minor colour, major colour)
 
 def _get(url: str, tries: int = 8) -> bytes:
     import time
-    for i in range(tries):   # PhysioNet answers 502/503 in bursts
+
+    for i in range(tries):  # PhysioNet answers 502/503 in bursts
         try:
             with urllib.request.urlopen(url, timeout=120) as r:
                 return r.read()
         except Exception:  # noqa: BLE001
             if i == tries - 1:
                 raise
-            time.sleep(min(60, 3 * 2 ** i) * random.uniform(0.6, 1.0))
+            time.sleep(min(60, 3 * 2**i) * random.uniform(0.6, 1.0))
 
 
 def _record(filename_hr: str, cache: Path) -> np.ndarray:
     """(12, 5000) mV of one 500 Hz record, downloaded once into cache."""
     import wfdb
+
     stem = cache / Path(filename_hr).name
     for ext in (".hea", ".dat"):
         p = stem.with_suffix(ext)
@@ -97,7 +104,7 @@ def _lead2_matches(x: np.ndarray, here: Path) -> bool:
     if ev.exists() and (np.load(ev)["x"].astype(np.float32) @ l2).max() >= 0.95:
         return True
     pm = here / "eval_pm_lead2.npz"
-    E = np.load(pm)["x"].astype(np.float32)                       # (100, 250): 2.5 s at 100 Hz
+    E = np.load(pm)["x"].astype(np.float32)  # (100, 250): 2.5 s at 100 Hz
     w = E.shape[1]
     win = np.lib.stride_tricks.sliding_window_view(x[1, ::5].astype(np.float32), w)
     win = win - win.mean(1, keepdims=True)
@@ -110,14 +117,19 @@ def choose_records(db_csv: Path, folds: set[int], n: int, seed: int, cache: Path
     pm_ids = {int(v) for v in np.load(here / "eval_pm_lead2.npz")["ids"]}
     rows = list(csv.DictReader(open(db_csv)))
     pm_patients = {r["patient_id"] for r in rows if int(float(r["ecg_id"])) in pm_ids}
-    pool = [r for r in rows if int(r["strat_fold"]) in folds and int(float(r["ecg_id"])) not in pm_ids
-            and r["patient_id"] not in pm_patients]
+    pool = [
+        r
+        for r in rows
+        if int(r["strat_fold"]) in folds
+        and int(float(r["ecg_id"])) not in pm_ids
+        and r["patient_id"] not in pm_patients
+    ]
     random.Random(seed).shuffle(pool)
     out, patients = [], set()
     for r in pool:
         if len(out) == n:
             break
-        if r["patient_id"] in patients:   # one record per patient
+        if r["patient_id"] in patients:  # one record per patient
             continue
         x = _record(r["filename_hr"], cache)
         if np.abs(x).max() > 8 or _lead2_matches(x, here):
@@ -130,16 +142,21 @@ def choose_records(db_csv: Path, folds: set[int], n: int, seed: int, cache: Path
 
 def page_plan(p: int, rng: random.Random) -> dict:
     layout = list(LAYOUTS)[p % len(LAYOUTS)]
-    return dict(layout=layout, grid=rng.choice(list(GRIDS)),
-                pulse=rng.choice(["left", "left", "right", "both"]),
-                trace_color=rng.choice(["#000000", "#000000", "#1a1a80"]),
-                trace_mm=rng.choice([0.25, 0.3, 0.4]),
-                labels=rng.random() < 0.85, separators=rng.random() < 0.4)
+    return dict(
+        layout=layout,
+        grid=rng.choice(list(GRIDS)),
+        pulse=rng.choice(["left", "left", "right", "both"]),
+        trace_color=rng.choice(["#000000", "#000000", "#1a1a80"]),
+        trace_mm=rng.choice([0.25, 0.3, 0.4]),
+        labels=rng.random() < 0.85,
+        separators=rng.random() < 0.4,
+    )
 
 
 def draw_page(ax, p: int, rec: dict, plan: dict, kit: str) -> dict:
     """Draw page p on a matplotlib axes in mm (x right, y down). Returns its ground truth."""
     import cv2
+
     rows = LAYOUTS[plan["layout"]]
     minor, major = GRIDS[plan["grid"]]
     # grid
@@ -150,7 +167,7 @@ def draw_page(ax, p: int, rec: dict, plan: dict, kit: str) -> dict:
     # rows: baselines evenly spaced in the grid area
     n = len(rows)
     step = (GY1 - GY0) / (n + 0.5)
-    pl = 5.0 if plan["pulse"] in ("left", "both") else 0.0      # pulse width (0.2 s) + gap
+    pl = 5.0 if plan["pulse"] in ("left", "both") else 0.0  # pulse width (0.2 s) + gap
     x_start = GX0 + 8.0 + (pl + 2.0 if pl else 0.0)
     lw_pt = plan["trace_mm"] / 25.4 * 72
     segs = []
@@ -176,8 +193,20 @@ def draw_page(ax, p: int, rec: dict, plan: dict, kit: str) -> dict:
                 ax.text(x[0] + 1.0, yb - 6.5, lead, fontsize=7, family="DejaVu Sans", weight="bold", zorder=4)
             if plan["separators"] and c > 0:
                 ax.plot([x[0], x[0]], [yb - 3, yb + 3], color=plan["trace_color"], lw=lw_pt, zorder=3)
-            segs.append(dict(row=i, lead=lead, rhythm=rhythm, t0=t0, t1=t1, sample0=a, sample1=b,
-                             x0_mm=float(x[0]), x1_mm=float(x[-1]), baseline_mm=float(yb)))
+            segs.append(
+                dict(
+                    row=i,
+                    lead=lead,
+                    rhythm=rhythm,
+                    t0=t0,
+                    t1=t1,
+                    sample0=a,
+                    sample1=b,
+                    x0_mm=float(x[0]),
+                    x1_mm=float(x[-1]),
+                    baseline_mm=float(yb),
+                )
+            )
         if plan["pulse"] in ("right", "both"):
             xe = x_start + 10.0 * SPEED + 1.0
             xs = [xe, xe + 1.0, xe + 1.0, xe + 6.0, xe + 6.0, xe + 7.0]
@@ -190,29 +219,57 @@ def draw_page(ax, p: int, rec: dict, plan: dict, kit: str) -> dict:
     for x in (200, 250):
         ax.plot([x, x], [12.5, 15.5], color="black", lw=1.0)
     ax.text(225, 12.0, "50 mm", fontsize=6, ha="center", family="DejaVu Sans")
-    ax.text(PAGE_W / 2, 197.0, f"PTB-XL ecg_id {int(float(rec['ecg_id']))} (CC-BY 4.0)", fontsize=6,
-            ha="center", family="DejaVu Sans", color="#555555")
+    ax.text(
+        PAGE_W / 2,
+        197.0,
+        f"PTB-XL ecg_id {int(float(rec['ecg_id']))} (CC-BY 4.0)",
+        fontsize=6,
+        ha="center",
+        family="DejaVu Sans",
+        color="#555555",
+    )
     # markers: ids 4p + (0 top-left, 1 top-right, 2 bottom-right, 3 bottom-left)
     d = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_1000)
-    pos = [(MARKER_OFF, MARKER_OFF), (PAGE_W - MARKER_OFF - MARKER_MM, MARKER_OFF),
-           (PAGE_W - MARKER_OFF - MARKER_MM, PAGE_H - MARKER_OFF - MARKER_MM),
-           (MARKER_OFF, PAGE_H - MARKER_OFF - MARKER_MM)]
+    pos = [
+        (MARKER_OFF, MARKER_OFF),
+        (PAGE_W - MARKER_OFF - MARKER_MM, MARKER_OFF),
+        (PAGE_W - MARKER_OFF - MARKER_MM, PAGE_H - MARKER_OFF - MARKER_MM),
+        (MARKER_OFF, PAGE_H - MARKER_OFF - MARKER_MM),
+    ]
     markers = []
     for k, (mx, my) in enumerate(pos):
         mid = 4 * p + k
-        img = cv2.aruco.generateImageMarker(d, mid, 6)           # 6x6 cells (4x4 + border)
+        img = cv2.aruco.generateImageMarker(d, mid, 6)  # 6x6 cells (4x4 + border)
         cell = MARKER_MM / 6
         for r_ in range(6):
             for c_ in range(6):
                 if img[r_, c_] == 0:
-                    ax.add_patch(__import__("matplotlib.patches", fromlist=["Rectangle"]).Rectangle(
-                        (mx + c_ * cell, my + r_ * cell), cell, cell, color="black", lw=0, zorder=5))
-        markers.append(dict(id=mid, corners_mm=[[mx, my], [mx + MARKER_MM, my],
-                                                [mx + MARKER_MM, my + MARKER_MM], [mx, my + MARKER_MM]]))
-    return dict(kit=kit, page=p, ecg_id=int(float(rec["ecg_id"])), patient_id=int(float(rec["patient_id"])),
-                strat_fold=int(rec["strat_fold"]), page_mm=[PAGE_W, PAGE_H], speed_mm_s=SPEED,
-                gain_mm_mv=GAIN, fs=FS, plan=plan, segments=segs, markers=markers,
-                grid_mm=[GX0, GY0, GX1, GY1])
+                    ax.add_patch(
+                        __import__("matplotlib.patches", fromlist=["Rectangle"]).Rectangle(
+                            (mx + c_ * cell, my + r_ * cell), cell, cell, color="black", lw=0, zorder=5
+                        )
+                    )
+        markers.append(
+            dict(
+                id=mid,
+                corners_mm=[[mx, my], [mx + MARKER_MM, my], [mx + MARKER_MM, my + MARKER_MM], [mx, my + MARKER_MM]],
+            )
+        )
+    return dict(
+        kit=kit,
+        page=p,
+        ecg_id=int(float(rec["ecg_id"])),
+        patient_id=int(float(rec["patient_id"])),
+        strat_fold=int(rec["strat_fold"]),
+        page_mm=[PAGE_W, PAGE_H],
+        speed_mm_s=SPEED,
+        gain_mm_mv=GAIN,
+        fs=FS,
+        plan=plan,
+        segments=segs,
+        markers=markers,
+        grid_mm=[GX0, GY0, GX1, GY1],
+    )
 
 
 def main():
@@ -226,9 +283,11 @@ def main():
     ap.add_argument("--db", type=Path, default=None, help="ptbxl_database.csv (downloaded when missing)")
     a = ap.parse_args()
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
+
     lo, _, hi = a.folds.partition("-")
     folds = set(range(int(lo), int(hi or lo) + 1))
     if 4 * (a.first_page + a.pages) > 1000:
@@ -247,19 +306,30 @@ def main():
             p = a.first_page + k
             fig = plt.figure(figsize=(PAGE_W / 25.4, PAGE_H / 25.4))
             ax = fig.add_axes([0, 0, 1, 1])
-            ax.set_xlim(0, PAGE_W); ax.set_ylim(PAGE_H, 0); ax.axis("off")
+            ax.set_xlim(0, PAGE_W)
+            ax.set_ylim(PAGE_H, 0)
+            ax.axis("off")
             plan = page_plan(p, rng)
             gt = draw_page(ax, p, rec, plan, a.kit)
             pdf.savefig(fig)
             plt.close(fig)
             (a.out / "gt" / f"page_{p:04d}.json").write_text(json.dumps(gt, indent=1))
             np.savez_compressed(a.out / "gt" / f"page_{p:04d}.npz", signals=rec["signal"], leads=np.array(LEADS))
-            man.append(dict(page=p, ecg_id=gt["ecg_id"], layout=plan["layout"], grid=plan["grid"],
-                            pulse=plan["pulse"], fold=gt["strat_fold"]))
+            man.append(
+                dict(
+                    page=p,
+                    ecg_id=gt["ecg_id"],
+                    layout=plan["layout"],
+                    grid=plan["grid"],
+                    pulse=plan["pulse"],
+                    fold=gt["strat_fold"],
+                )
+            )
             print(f"page {p:04d}: ecg {gt['ecg_id']} {plan['layout']} {plan['grid']} pulse {plan['pulse']}", flush=True)
     with open(a.out / "manifest.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(man[0]))
-        w.writeheader(); w.writerows(man)
+        w.writeheader()
+        w.writerows(man)
     print(f"{len(man)} pages -> {a.out / 'kit.pdf'}")
 
 

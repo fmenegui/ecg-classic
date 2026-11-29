@@ -1,5 +1,6 @@
 """Documentation scripts (scripts/): run on small inputs in a scratch copy of the repository layout
 (they write into docs/ relative to themselves, so the real docs are never touched)."""
+
 import json
 import os
 import runpy
@@ -35,6 +36,7 @@ def _run(path, argv, monkeypatch, cwd):
 
 def test_eval_layouts(scratch, monkeypatch, capsys):
     from ecgdig.synth import make_dataset
+
     make_dataset(str(scratch / "syn"), n=2, seed=3, degrade="none", layout="mix")
     _run(scratch / "scripts" / "eval_layouts.py", [scratch / "syn"], monkeypatch, scratch)
     out = capsys.readouterr().out
@@ -48,8 +50,10 @@ def test_example_figure(scratch, monkeypatch):
 
 def test_make_gallery(scratch, monkeypatch, tmp_path):
     import pandas as pd
+
     from ecgdig.layouts import LEADS, LIBRARY
     from ecgdig.synth import render, synth_signals
+
     rng = np.random.default_rng(9)
     sig = synth_signals(rng)
     img, _, _ = render(sig, rng, ppmm=6.0, degrade="none")
@@ -58,14 +62,28 @@ def test_make_gallery(scratch, monkeypatch, tmp_path):
     cuts = np.zeros((1250, 12), np.float32)
     for r in LIBRARY["3x4+1"][:3]:
         for c, nm in enumerate(r):
-            cuts[:, LEADS.index(nm)] = sig[LEADS.index(nm), c * 1250:(c + 1) * 1250]
+            cuts[:, LEADS.index(nm)] = sig[LEADS.index(nm), c * 1250 : (c + 1) * 1250]
     np.savez(tmp_path / "leads.npz", e1=cuts)
-    pd.DataFrame({"Image relative path": ["scan/img_1_page_0.png"], "ECG ID": ["e1"], "Image ID": [1],
-                  "ECG format": ["3x4+1R"]}).to_csv(
-        tmp_path / "meta.csv", index=False)
-    _run(scratch / "scripts" / "make_gallery.py",
-         ["--root", tmp_path / "pm", "--gt", tmp_path, "--meta", tmp_path / "meta.csv", "--out", tmp_path / "g",
-          "scan/img_1_page_0.png:V2", "scan/img_1_page_0.png"], monkeypatch, scratch)
+    pd.DataFrame(
+        {"Image relative path": ["scan/img_1_page_0.png"], "ECG ID": ["e1"], "Image ID": [1], "ECG format": ["3x4+1R"]}
+    ).to_csv(tmp_path / "meta.csv", index=False)
+    _run(
+        scratch / "scripts" / "make_gallery.py",
+        [
+            "--root",
+            tmp_path / "pm",
+            "--gt",
+            tmp_path,
+            "--meta",
+            tmp_path / "meta.csv",
+            "--out",
+            tmp_path / "g",
+            "scan/img_1_page_0.png:V2",
+            "scan/img_1_page_0.png",
+        ],
+        monkeypatch,
+        scratch,
+    )
     assert len(list((tmp_path / "g").glob("*.png"))) >= 1
 
 

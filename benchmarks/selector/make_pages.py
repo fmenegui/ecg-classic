@@ -12,6 +12,7 @@ JPEG, perspective, rotation, padding), at random strength, or none.
 
 Writes DIR/<key>.png and DIR/<key>.npz (sig 12 x N mV, shown 12 x N, layout, degradation).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,9 +32,21 @@ WEIGHTS = [0.12, 0.28, 0.10, 0.16, 0.12, 0.10, 0.06, 0.06]
 
 def degrade(img, rng):
     """One generic degradation (name, image)."""
-    kind = rng.choice(["none", "blur", "resolution", "opacity", "brightness", "contrast", "jpeg",
-                       "perspective", "rotation", "padding"],
-                      p=[0.10, 0.12, 0.12, 0.10, 0.10, 0.10, 0.09, 0.09, 0.09, 0.09])
+    kind = rng.choice(
+        [
+            "none",
+            "blur",
+            "resolution",
+            "opacity",
+            "brightness",
+            "contrast",
+            "jpeg",
+            "perspective",
+            "rotation",
+            "padding",
+        ],
+        p=[0.10, 0.12, 0.12, 0.10, 0.10, 0.10, 0.09, 0.09, 0.09, 0.09],
+    )
     H, W = img.shape[:2]
     if kind == "blur":
         k = int(rng.choice([5, 9, 15, 21, 31, 41])) | 1
@@ -92,9 +105,14 @@ def main():
         name, img = degrade(img, rng)
         key = f"s{p:04d}"
         cv2.imwrite(str(a.out / f"{key}.png"), img)
-        np.savez_compressed(a.out / f"{key}.npz", sig=sig.astype(np.float32), shown=shown,
-                            layout=lay, degradation=name, meta=json.dumps({k: v for k, v in meta.items()
-                                                                          if isinstance(v, (int, float, str))}))
+        np.savez_compressed(
+            a.out / f"{key}.npz",
+            sig=sig.astype(np.float32),
+            shown=shown,
+            layout=lay,
+            degradation=name,
+            meta=json.dumps({k: v for k, v in meta.items() if isinstance(v, (int, float, str))}),
+        )
     print(a.n, "pages in", a.out)
 
 

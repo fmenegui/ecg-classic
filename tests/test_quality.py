@@ -1,9 +1,10 @@
 """Quality score: high on a well-read ECG, low on garbage."""
+
 import numpy as np
 
+from ecgdig.layouts import LEADS
 from ecgdig.quality import assess
 from ecgdig.synth import synth_signals
-from ecgdig.layouts import LEADS
 
 
 def _page(sig):
@@ -12,7 +13,7 @@ def _page(sig):
     n = sig.shape[1] // 4
     for c, grp in enumerate(([0, 1, 2], [3, 4, 5], [6, 7, 8], [9, 10, 11])):
         for i in grp:
-            out[i, c * n:(c + 1) * n] = sig[i, c * n:(c + 1) * n]
+            out[i, c * n : (c + 1) * n] = sig[i, c * n : (c + 1) * n]
     out[1] = sig[1]
     return out
 
@@ -29,7 +30,7 @@ def test_trace_replaced_by_noise_scores_low():
     sig = _page(synth_signals(rng).astype(np.float32))
     bad = LEADS.index("V5")
     m = np.isfinite(sig[bad])
-    sig[bad, m] = np.cumsum(rng.normal(0, 0.05, m.sum())).astype(np.float32)   # random walk
+    sig[bad, m] = np.cumsum(rng.normal(0, 0.05, m.sum())).astype(np.float32)  # random walk
     q = assess(sig, LEADS, 500)
     assert q["leads"]["V5"]["score"] < 0.5
     assert q["leads"]["V5"]["score"] < min(v["score"] for k, v in q["leads"].items() if k != "V5")

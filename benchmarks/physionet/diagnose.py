@@ -20,6 +20,7 @@ after each step (same metric as the evaluation: sum over the 12 leads):
 
 The gain of each step is the loss attributable to that error (in the order above).
 """
+
 from __future__ import annotations
 
 import json
@@ -41,7 +42,7 @@ def _snr(G, P):
             continue
         gg = g[m]
         pp = np.nan_to_num(p[m], nan=0.0)
-        sp += float((gg ** 2).sum())
+        sp += float((gg**2).sum())
         npw += float(((gg - pp) ** 2).sum())
     return 10 * np.log10(sp / max(npw, 1e-12)) if sp > 0 else np.nan
 
@@ -49,7 +50,7 @@ def _snr(G, P):
 def _shift(p, s):
     out = np.full_like(p, np.nan)
     if s >= 0:
-        out[s:] = p[:len(p) - s] if s else p
+        out[s:] = p[: len(p) - s] if s else p
     else:
         out[:s] = p[-s:]
     return out
@@ -109,7 +110,7 @@ def decompose(G, P, fs, return_signals=False):
     out["metric"] = _snr(G, Q)
     # 1a labels: best predicted channel for each ground-truth lead
     Pl = P.copy()
-    base = [_snr(G[i:i + 1], Q[i:i + 1]) for i in range(12)]
+    base = [_snr(G[i : i + 1], Q[i : i + 1]) for i in range(12)]
     for i in range(12):
         if not np.isfinite(G[i]).sum() > 10:
             continue
@@ -117,15 +118,16 @@ def decompose(G, P, fs, return_signals=False):
         for j in range(12):
             if j == i or np.isfinite(P[j][np.isfinite(G[i])]).mean() < 0.5:
                 continue
-            v = _snr(G[i:i + 1], _align1(G[i], P[j], fs)[None])
+            v = _snr(G[i : i + 1], _align1(G[i], P[j], fs)[None])
             if v > best[0] + 0.5:
                 best = (v, j)
         Pl[i] = P[best[1]]
     out["labels"] = _snr(G, _metric_align(G, Pl, fs))
     P = Pl
     # 1 coverage (only holes in leads with a prediction)
-    has = np.array([np.isfinite(P[i][np.isfinite(G[i])]).mean() >= 0.2 if np.isfinite(G[i]).any() else False
-                    for i in range(12)])
+    has = np.array(
+        [np.isfinite(P[i][np.isfinite(G[i])]).mean() >= 0.2 if np.isfinite(G[i]).any() else False for i in range(12)]
+    )
     P1 = np.where(np.isfinite(P) | ~np.isfinite(G) | ~has[:, None], P, G)
     out["coverage"] = _snr(G, _metric_align(G, P1, fs))
     # 2 common origin (up to ±1.5 s)
@@ -148,7 +150,9 @@ def decompose(G, P, fs, return_signals=False):
     out["origin_s"] = best[1] / fs
     # 3 drift: time scale per lead anchored at the start of the shown stretch
     P3 = np.full_like(P2, np.nan)
-    out["drift_a"] = [None] * 12; out["drift_s"] = [None] * 12; out["local_ms"] = [[] for _ in range(12)]
+    out["drift_a"] = [None] * 12
+    out["drift_s"] = [None] * 12
+    out["local_ms"] = [[] for _ in range(12)]
     for i in range(12):
         g = G[i]
         m = np.isfinite(g)
@@ -178,7 +182,8 @@ def decompose(G, P, fs, return_signals=False):
             P3[i] = p
             continue
         a, s = best[1]
-        out["drift_a"][i] = float(a); out["drift_s"][i] = float(s / fs)
+        out["drift_a"][i] = float(a)
+        out["drift_s"][i] = float(s / fs)
         q = np.interp(t0 + (x - t0) * a, x[okp], p[okp], left=np.nan, right=np.nan)
         P3[i] = _shift(q, s)
     out["drift"] = _snr(G, _metric_align(G, P3, fs))

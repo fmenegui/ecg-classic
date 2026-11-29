@@ -1,4 +1,5 @@
 """restore: sharp pages of normal size pass unchanged; blurred ones are measured and deconvolved."""
+
 import cv2
 import numpy as np
 
@@ -35,6 +36,7 @@ def test_blur_measured_and_deconvolved():
 def test_wiener_single_precision():
     """The deconvolution runs in float32 (complex128 broke the 7 GB cap on padded pages)."""
     from ecgdig import restore
+
     ch = np.random.default_rng(0).random((120, 160)).astype(np.float32) * 255
     y = restore._wiener(ch, 2.5, 0.1)
     assert y.dtype == np.float32 and y.shape == ch.shape and np.isfinite(y).all()

@@ -11,6 +11,7 @@ the official Kaggle metric on all images, the holdout and per type. Experiments 
 the images both have (coverage is reported). Descriptions come from docs/experiments.csv
 (tag,description); unknown tags are listed with their tag only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,8 +35,14 @@ REPO = "fmenegui/ecg-classic"
 def _artifacts():
     out, page = [], 1
     while True:
-        r = json.loads(subprocess.run(["gh", "api", f"repos/{REPO}/actions/artifacts?per_page=100&page={page}"],
-                                      capture_output=True, text=True, check=True).stdout)
+        r = json.loads(
+            subprocess.run(
+                ["gh", "api", f"repos/{REPO}/actions/artifacts?per_page=100&page={page}"],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        )
         a = r.get("artifacts", [])
         out += [x for x in a if not x.get("expired")]
         if len(a) < 100:
@@ -45,8 +52,11 @@ def _artifacts():
 
 def _download(art, dest):
     dest.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["gh", "run", "download", str(art["workflow_run"]["id"]), "-R", REPO, "-n", art["name"],
-                    "-D", str(dest)], capture_output=True, check=False)
+    subprocess.run(
+        ["gh", "run", "download", str(art["workflow_run"]["id"]), "-R", REPO, "-n", art["name"], "-D", str(dest)],
+        capture_output=True,
+        check=False,
+    )
 
 
 def collect(work):
@@ -54,12 +64,12 @@ def collect(work):
     for a in _artifacts():
         n = a["name"]
         if n.startswith("kfull-dev") and n.endswith("-merged"):
-            tag = n[len("kfull-"):-len("-merged")]
+            tag = n[len("kfull-") : -len("-merged")]
             e = exps.setdefault(tag, {})
             if a["created_at"] > e.get("k_t", ""):
                 e.update(k=a, k_t=a["created_at"])
         elif n.startswith("podeval-dev"):
-            tag = "-".join(n[len("podeval-"):].split("-")[:-2])
+            tag = "-".join(n[len("podeval-") :].split("-")[:-2])
             e = exps.setdefault(tag, {})
             if a["created_at"] > e.get("p_t", ""):
                 e.update(p=a, p_t=a["created_at"])
@@ -97,8 +107,12 @@ def table(work, tags, base, desc):
             sc = {}
             for x in ks:
                 sc.setdefault(x[0], []).append(PM[t][x])
-            r.update(pm=s[0], pm_fail=s[2], pm_kag=s[3],
-                     pm60=float(np.mean([C._pm_summ(v)[0] for v in sc.values()])) if len(sc) >= 50 else float("nan"))
+            r.update(
+                pm=s[0],
+                pm_fail=s[2],
+                pm_kag=s[3],
+                pm60=float(np.mean([C._pm_summ(v)[0] for v in sc.values()])) if len(sc) >= 50 else float("nan"),
+            )
         if K[t] and k_keys:
             ks = sorted(k_keys)
             r["k_all"] = MT.kaggle_score([K[t][x]["kaggle_lin"] for x in ks])
@@ -108,20 +122,29 @@ def table(work, tags, base, desc):
             rows.append(r)
     rows.sort(key=lambda r: -(r.get("k_all", -99) + r.get("pm", -99)))
     n_ecg = len({(x[0], x[1]) for x in pm_keys})
-    L = ["# Development leaderboard", "",
-         f"PM-ECG-ID: {n_ecg} ECGs common to all experiments ({100 * n_ecg / C.PM_TOTAL:.1f}% of {C.PM_TOTAL}); "
-         f"Kaggle: {len(k_keys)} images ({100 * len(k_keys) / C.K_TOTAL:.1f}% of {C.K_TOTAL}), holdout = id % 5 == 0 "
-         "plus the 15 local records.", "",
-         f"References: PMcardio {C.PMCARDIO_60:.2f} dB (60-subset mean of its paper); Kaggle leaders 22.6-22.9 dB "
-         "(private leaderboard, test set: not the same images).", "",
-         "| Experiment | PM SNR (dB) | PM 60-scenario mean | PM failed leads | Kaggle all (dB) | Kaggle holdout | "
-         + " | ".join(types) + " | What |",
-         "|---|---|---|---|---|---|" + "---|" * len(types) + "---|"]
+    L = [
+        "# Development leaderboard",
+        "",
+        f"PM-ECG-ID: {n_ecg} ECGs common to all experiments ({100 * n_ecg / C.PM_TOTAL:.1f}% of {C.PM_TOTAL}); "
+        f"Kaggle: {len(k_keys)} images ({100 * len(k_keys) / C.K_TOTAL:.1f}% of {C.K_TOTAL}), holdout = id % 5 == 0 "
+        "plus the 15 local records.",
+        "",
+        f"References: PMcardio {C.PMCARDIO_60:.2f} dB (60-subset mean of its paper); Kaggle leaders 22.6-22.9 dB "
+        "(private leaderboard, test set: not the same images).",
+        "",
+        "| Experiment | PM SNR (dB) | PM 60-scenario mean | PM failed leads | Kaggle all (dB) | Kaggle holdout | "
+        + " | ".join(types)
+        + " | What |",
+        "|---|---|---|---|---|---|" + "---|" * len(types) + "---|",
+    ]
     f = lambda v: f"{v:.2f}" if isinstance(v, float) and np.isfinite(v) else "-"  # noqa: E731
     for r in rows:
-        L.append(f"| {'**' + r['tag'] + '**' if r['tag'] == base else r['tag']} | {f(r.get('pm'))} | {f(r.get('pm60'))} | "
-                 f"{f(r.get('pm_fail'))}% | {f(r.get('k_all'))} | {f(r.get('k_hold'))} | "
-                 + " | ".join(f(r.get("k_type", {}).get(ty)) for ty in types) + f" | {r['desc']} |")
+        L.append(
+            f"| {'**' + r['tag'] + '**' if r['tag'] == base else r['tag']} | {f(r.get('pm'))} | {f(r.get('pm60'))} | "
+            f"{f(r.get('pm_fail'))}% | {f(r.get('k_all'))} | {f(r.get('k_hold'))} | "
+            + " | ".join(f(r.get("k_type", {}).get(ty)) for ty in types)
+            + f" | {r['desc']} |"
+        )
     return "\n".join(L) + "\n"
 
 

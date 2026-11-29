@@ -2,6 +2,7 @@
 
 Single file (embedded data); the images sit in img/ next to it. Opens straight from disk.
 """
+
 from __future__ import annotations
 
 import html
@@ -165,14 +166,35 @@ def write_html(path, S, results, ref, cmp=None, cfg_kw=None):
         rf = ref.get(x["id"], {})
         failed = [k for k in LABELS if x.get("check", {}).get(k) is False]
         status = "failure" if not x["ok"] else ("error" if failed else "ok")
-        items.append(dict(
-            id=x["id"], status=status, failed=failed, image=x.get("image"), url=rf.get("url"),
-            dx=[d.replace("_", " ") for d in rf.get("diagnoses", [])], note=rf.get("note", "") if failed or not x["ok"] else "",
-            ok=x["ok"], error=x.get("error"), layout=x.get("layout"), rhythm=x.get("rhythm", []), speed=x.get("speed"),
-            duration=x.get("duration"), gains=x.get("gains", []), confidence=x.get("confidence"), warning=x.get("warning"),
-            einthoven_ratio=x.get("einthoven_ratio"), dup_II_nrmse=x.get("dup_II_nrmse"),
-            ref=dict(layout=rf.get("layout"), rhythm=rf.get("rhythm"), speed=rf.get("speed"),
-                     duration=rf.get("duration"), gain=rf.get("gain"))))
+        items.append(
+            dict(
+                id=x["id"],
+                status=status,
+                failed=failed,
+                image=x.get("image"),
+                url=rf.get("url"),
+                dx=[d.replace("_", " ") for d in rf.get("diagnoses", [])],
+                note=rf.get("note", "") if failed or not x["ok"] else "",
+                ok=x["ok"],
+                error=x.get("error"),
+                layout=x.get("layout"),
+                rhythm=x.get("rhythm", []),
+                speed=x.get("speed"),
+                duration=x.get("duration"),
+                gains=x.get("gains", []),
+                confidence=x.get("confidence"),
+                warning=x.get("warning"),
+                einthoven_ratio=x.get("einthoven_ratio"),
+                dup_II_nrmse=x.get("dup_II_nrmse"),
+                ref=dict(
+                    layout=rf.get("layout"),
+                    rhythm=rf.get("rhythm"),
+                    speed=rf.get("speed"),
+                    duration=rf.get("duration"),
+                    gain=rf.get("gain"),
+                ),
+            )
+        )
     # tiles
     tiles = []
     for key, lab, kind in METRICS:
@@ -183,11 +205,15 @@ def write_html(path, S, results, ref, cmp=None, cfg_kw=None):
             cls = "up" if delta > 1e-9 else ("down" if delta < -1e-9 else "same")
             arrow = "▲" if delta > 1e-9 else ("▼" if delta < -1e-9 else "=")
             d = f'<div class="d {cls}">{arrow} before {_fmt(cmp[key], kind)}</div>'
-        tiles.append(f'<div class="tile"><div class="n">{_fmt(v, kind)}</div><div class="l">{html.escape(lab)}</div>{d}</div>')
+        tiles.append(
+            f'<div class="tile"><div class="n">{_fmt(v, kind)}</div><div class="l">{html.escape(lab)}</div>{d}</div>'
+        )
     # errors per field
     by_field = {k: [it["id"] for it in items if k in it["failed"]] for k in LABELS}
-    rows = "".join(f"<tr><td>{LABELS[k]}</td><td class='num'>{len(v)}</td><td class='num'>{' '.join(v) or '—'}</td></tr>"
-                   for k, v in by_field.items())
+    rows = "".join(
+        f"<tr><td>{LABELS[k]}</td><td class='num'>{len(v)}</td><td class='num'>{' '.join(v) or '—'}</td></tr>"
+        for k, v in by_field.items()
+    )
     cfg = ", ".join(f"{k}={v}" for k, v in (cfg_kw or {}).items()) or "default"
     data = dict(items=items, fields=LABELS)
     # outside the f-string: Python 3.11 (the CI one) does not accept a backslash inside the expression
@@ -201,10 +227,10 @@ def write_html(path, S, results, ref, cmp=None, cfg_kw=None):
 <body><div class="wrap">
 <header>
 <h1>LITFL benchmark</h1>
-<p class="lede">The classical digitizer <b>ecgdig</b> on <b>{S['images']} real ECGs</b> from Life in the Fast Lane (scans and photos from various sources). There is no true signal: the structure (layout, rhythm-strip names, speed, duration, gain) is compared with a hand-reviewed reference, and the signal is judged by its internal consistency. Each card shows the page rectified by the grid with the <b style="color:var(--ink)">extracted trace in blue</b>.</p>
-<div class="meta">{date.today().isoformat()} · Config: {html.escape(cfg)} · {S['ran']}/{S['images']} processed · {S['seconds_mean']} s per image</div>
+<p class="lede">The classical digitizer <b>ecgdig</b> on <b>{S["images"]} real ECGs</b> from Life in the Fast Lane (scans and photos from various sources). There is no true signal: the structure (layout, rhythm-strip names, speed, duration, gain) is compared with a hand-reviewed reference, and the signal is judged by its internal consistency. Each card shows the page rectified by the grid with the <b style="color:var(--ink)">extracted trace in blue</b>.</p>
+<div class="meta">{date.today().isoformat()} · Config: {html.escape(cfg)} · {S["ran"]}/{S["images"]} processed · {S["seconds_mean"]} s per image</div>
 </header>
-<div class="tiles">{''.join(tiles)}</div>
+<div class="tiles">{"".join(tiles)}</div>
 <h2>Errors per field</h2>
 <div class="tablewrap"><table><thead><tr><th>Field</th><th>Images</th><th>Which</th></tr></thead><tbody>{rows}</tbody></table></div>
 <div class="bar" role="toolbar" aria-label="Filters">

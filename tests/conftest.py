@@ -3,6 +3,7 @@
 ecgdig keeps one onnxruntime session per model path for the life of the process (fast for an
 evaluation worker). In a test process that reads many models, the sessions and their memory
 arenas (several hundred MB per trained network) piled up until a 7 GB machine killed the worker."""
+
 import gc
 import sys
 

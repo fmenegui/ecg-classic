@@ -91,8 +91,9 @@ python -m ecgdig ecg.jpg --row-model row.onnx --page-model page.onnx   # hybrid 
 
 ```python
 from ecgdig import digitize, Config
-res = digitize("ecg.jpg")            # Config() finds layout, speed, duration and gain
-res["signals"]        # (12, 5000) float32 in mV; NaN where the lead is not on the paper
+
+res = digitize("ecg.jpg")  # Config() finds layout, speed, duration and gain
+res["signals"]  # (12, 5000) float32 in mV; NaN where the lead is not on the paper
 res["layout"], res["layout_info"]["confidence"], res["quality"]["global"]
 ```
 

@@ -8,12 +8,13 @@ changes of every row and a name distribution for every segment. The classical pi
 from those rows (extents, pulses, layout hypotheses, tracking), so the network only replaces the
 step where the classical reader fails most: counting and placing the rows.
 """
+
 from __future__ import annotations
 
 import numpy as np
 
 S_MM = 4.0
-FG_THR = [0.5]     # lead-class probability (1 - background) that makes a ridge a lead
+FG_THR = [0.5]  # lead-class probability (1 - background) that makes a ridge a lead
 LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
 _SESS = {}
 
@@ -21,6 +22,7 @@ _SESS = {}
 def _session(path):
     if path not in _SESS:
         import onnxruntime as ort
+
         so = ort.SessionOptions()
         so.intra_op_num_threads = 2
         _SESS[path] = ort.InferenceSession(path, so, providers=["CPUExecutionProvider"])
@@ -29,7 +31,7 @@ def _session(path):
 
 from . import scope as _scope  # noqa: E402
 
-_PRED_CACHE = _scope.register({})   # (model, image, R) -> maps, for the readings of one digitize() call
+_PRED_CACHE = _scope.register({})  # (model, image, R) -> maps, for the readings of one digitize() call
 
 
 def predict(rect_bgr: np.ndarray, R: float, path: str):
@@ -47,6 +49,7 @@ def predict(rect_bgr: np.ndarray, R: float, path: str):
 
 def _predict(rect_bgr, R, path):
     import cv2
+
     f = S_MM / R
     im = cv2.resize(rect_bgr, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
     h, w = im.shape[:2]
@@ -65,6 +68,7 @@ def _predict(rect_bgr, R, path):
 
 def _peaks(prof, min_dist, height):
     from scipy.signal import find_peaks
+
     pk, _ = find_peaks(prof, distance=max(1, int(min_dist)), height=height)
     return pk
 
@@ -78,6 +82,7 @@ def decode(base, bnd, cls, min_len_mm=15.0, thr=0.4):
     sorted by y: y (median baseline), x0, x1, changes (x of the lead changes), names (13-vector of
     mean class probabilities per segment), strength (mean ridge value)."""
     import cv2
+
     H, W = base.shape
     m = (base > thr).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
@@ -86,7 +91,7 @@ def decode(base, bnd, cls, min_len_mm=15.0, thr=0.4):
         x, y, w, h, area = st[i]
         if w < 2 * S_MM:
             continue
-        sub = np.where(lab[y:y + h, x:x + w] == i, base[y:y + h, x:x + w], 0.0)
+        sub = np.where(lab[y : y + h, x : x + w] == i, base[y : y + h, x : x + w], 0.0)
         colmax = sub.max(0)
         ok = colmax > thr
         xs = np.flatnonzero(ok) + x
@@ -103,8 +108,8 @@ def decode(base, bnd, cls, min_len_mm=15.0, thr=0.4):
             gap = p["xs"][0] - c["xs"][-1]
             if gap < -2 * S_MM or gap > 40 * S_MM:
                 continue
-            ye = float(np.median(c["ys"][-int(5 * S_MM):]))
-            yb = float(np.median(p["ys"][:int(5 * S_MM)]))
+            ye = float(np.median(c["ys"][-int(5 * S_MM) :]))
+            yb = float(np.median(p["ys"][: int(5 * S_MM)]))
             d = abs(ye - yb)
             if d <= 1.5 * S_MM and (bd is None or d < bd):
                 best, bd = c, d
@@ -112,7 +117,8 @@ def decode(base, bnd, cls, min_len_mm=15.0, thr=0.4):
             chains.append(dict(xs=p["xs"].copy(), ys=p["ys"].copy(), v=p["v"].copy()))
         else:
             keep = p["xs"] > best["xs"][-1]
-            best["xs"] = np.r_[best["xs"], p["xs"][keep]]; best["ys"] = np.r_[best["ys"], p["ys"][keep]]
+            best["xs"] = np.r_[best["xs"], p["xs"][keep]]
+            best["ys"] = np.r_[best["ys"], p["ys"][keep]]
             best["v"] = np.r_[best["v"], p["v"][keep]]
     rows = []
     fgm = 1.0 - cls[0]
@@ -130,15 +136,24 @@ def decode(base, bnd, cls, min_len_mm=15.0, thr=0.4):
         if len(on) < min_len_mm * S_MM:
             continue
         gaps = np.flatnonzero(np.diff(c["xs"][on]) > 8 * S_MM)
-        st_ = np.r_[0, gaps + 1]; en_ = np.r_[gaps, len(on) - 1]
+        st_ = np.r_[0, gaps + 1]
+        en_ = np.r_[gaps, len(on) - 1]
         j = int(np.argmax(c["xs"][on][en_] - c["xs"][on][st_]))
         a_, b_ = on[st_[j]], on[en_[j]]
         if c["xs"][b_] - c["xs"][a_] < min_len_mm * S_MM:
             continue
-        xs_, ys_ = c["xs"][a_:b_ + 1], c["ys"][a_:b_ + 1]
-        rows.append(dict(y=float(np.median(ys_)), x0=int(xs_[0]), x1=int(xs_[-1]),
-                         strength=float(c["v"][a_:b_ + 1].mean()), trace=float(fg[a_:b_ + 1].mean()),
-                         xs=xs_, ys=ys_))
+        xs_, ys_ = c["xs"][a_ : b_ + 1], c["ys"][a_ : b_ + 1]
+        rows.append(
+            dict(
+                y=float(np.median(ys_)),
+                x0=int(xs_[0]),
+                x1=int(xs_[-1]),
+                strength=float(c["v"][a_ : b_ + 1].mean()),
+                trace=float(fg[a_ : b_ + 1].mean()),
+                xs=xs_,
+                ys=ys_,
+            )
+        )
     rows.sort(key=lambda r: r["y"])
     for r in rows:
         prof_b = np.zeros(r["x1"] - r["x0"] + 1)
@@ -163,10 +178,10 @@ def decode(base, bnd, cls, min_len_mm=15.0, thr=0.4):
     return rows
 
 
-MIN_REL_LEN = [0.5]   # a row spans at least this share of the longest row
-ACT_REL = [0.5]       # a row has at least this share of the median deflection activity
-INK_REL = [0.4]       # ... and of the median ink coverage along its baseline
-ISOLATED = [1.8]      # an edge row farther than this many median steps from the block is dropped
+MIN_REL_LEN = [0.5]  # a row spans at least this share of the longest row
+ACT_REL = [0.5]  # a row has at least this share of the median deflection activity
+INK_REL = [0.4]  # ... and of the median ink coverage along its baseline
+ISOLATED = [1.8]  # an edge row farther than this many median steps from the block is dropped
 
 
 def length_filter(rows):
@@ -180,7 +195,8 @@ def length_filter(rows):
 def edge_filter(rows):
     """Drop an edge row farther than ISOLATED median steps from the block."""
     while len(rows) >= 4:
-        ys = np.array([r["y"] for r in rows]); g = np.diff(ys)
+        ys = np.array([r["y"] for r in rows])
+        g = np.diff(ys)
         if g[0] > ISOLATED[0] * np.median(g[1:]):
             rows = rows[1:]
         elif g[-1] > ISOLATED[0] * np.median(g[:-1]):
@@ -205,8 +221,9 @@ def page_structure(rect_bgr, R, path, B=None):
         h = int(round(1.0 * R))
         ink = []
         for r in rows:
-            y = int(round(r["y"] * k)); x0, x1 = int(r["x0"] * k), int(r["x1"] * k)
-            band = B[max(0, y - h):y + h + 1, x0:x1 + 1]
+            y = int(round(r["y"] * k))
+            x0, x1 = int(r["x0"] * k), int(r["x1"] * k)
+            band = B[max(0, y - h) : y + h + 1, x0 : x1 + 1]
             ink.append(float(band.any(0).mean()) if band.size else 0.0)
         if max(ink) > 0.05:
             mi = float(np.median(ink))
@@ -218,10 +235,11 @@ def page_structure(rect_bgr, R, path, B=None):
         ys = np.array([r["y"] for r in rows]) * k
         act = []
         for i, r in enumerate(rows):
-            y = int(round(ys[i])); x0, x1 = int(r["x0"] * k), int(r["x1"] * k)
+            y = int(round(ys[i]))
+            x0, x1 = int(r["x0"] * k), int(r["x1"] * k)
             gap = np.min(np.abs(np.delete(ys, i) - ys[i]))
             h = int(max(3 * R, min(0.45 * gap, 12 * R)))
-            band = B[max(0, y - h):y + h + 1, x0:x1 + 1]
+            band = B[max(0, y - h) : y + h + 1, x0 : x1 + 1]
             act.append(float((band.sum(0) >= 2 * R).mean()) if band.size else 0.0)
         med = float(np.median(act))
         if med > 0.01:
@@ -231,8 +249,16 @@ def page_structure(rect_bgr, R, path, B=None):
     rows = edge_filter(rows)
     out = []
     for r in rows:
-        out.append(dict(y=r["y"] * k, x0=r["x0"] * k, x1=r["x1"] * k, strength=r["strength"],
-                        changes=[c * k for c in r["changes"]], names=r["names"]))
+        out.append(
+            dict(
+                y=r["y"] * k,
+                x0=r["x0"] * k,
+                x1=r["x1"] * k,
+                strength=r["strength"],
+                changes=[c * k for c in r["changes"]],
+                names=r["names"],
+            )
+        )
     ncol = [len(r["changes"]) + 1 for r in out]
     multi = [c for c in ncol if c > 1]
     cols = int(np.bincount(multi).argmax()) if len(multi) >= 2 else None

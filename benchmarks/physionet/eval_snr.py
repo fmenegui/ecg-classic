@@ -13,6 +13,7 @@ samples the paper shows. Two versions:
     competition metric and PhysioNet 2024 tolerate). It is a reimplementation: the official
     leaderboard may differ in details.
 """
+
 from __future__ import annotations
 
 import csv
@@ -27,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # benchmarks/metrics.py
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # benchmarks/metrics.py
 
 LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
 
@@ -60,7 +61,7 @@ def _snr_record(gt, pred, fs, align=True, max_shift_s=0.2):
                 pi = pi - pi.mean() + gg.mean()
             e = float(((gg - pi) ** 2).sum())
             if best is None or e < best[0]:
-                best = (e, float((gg ** 2).sum()), s)
+                best = (e, float((gg**2).sum()), s)
         if best is None:
             continue
         noise_p += best[0]
@@ -120,8 +121,10 @@ def _load_gt(gt_p):
 
 def _work(job):
     """One image: digitize, measure, save signals (250 Hz) and an overlay."""
-    from ecgdig import digitize, Config
     import cv2
+
+    from ecgdig import Config, digitize
+
     rid, typ, fs, img_p, gt_p, out, cfg_kw, keep_raw = job
     out = Path(out)
     rec = dict(id=rid, type=typ, fs=fs)
@@ -130,10 +133,18 @@ def _work(job):
         G = _load_gt(gt_p)
         n = G.shape[1]
         ext = os.environ.get("ECGDIG_EXTERNAL")
-        if ext:   # readings of another digitizer (benchmarks/topsol), scored exactly like ecgdig's
+        if ext:  # readings of another digitizer (benchmarks/topsol), scored exactly like ecgdig's
             d_ = np.load(Path(ext) / f"{Path(img_p).stem}.npz", allow_pickle=True)
-            r = dict(leads=list(d_["leads"]), signals=d_["signals"], layout=str(d_["layout"]), layout_rows=[],
-                     speed_mm_per_s=25.0, duration_s=10.0, gains={}, debug_image=np.zeros((10, 10, 3), np.uint8))
+            r = dict(
+                leads=list(d_["leads"]),
+                signals=d_["signals"],
+                layout=str(d_["layout"]),
+                layout_rows=[],
+                speed_mm_per_s=25.0,
+                duration_s=10.0,
+                gains={},
+                debug_image=np.zeros((10, 10, 3), np.uint8),
+            )
         else:
             r = digitize(str(img_p), Config(**cfg_kw), return_debug=True)
         S12 = np.full((12, r["signals"].shape[1]), np.nan)
@@ -142,29 +153,50 @@ def _work(job):
                 S12[LEADS.index(nm)] = r["signals"][k_]
         P = _to_gt_grid(S12, fs, n)
         it = r.get("internals", {})
-        rec.update(ok=True, layout=r["layout"], rows=r["layout_rows"], speed=r["speed_mm_per_s"],
-                   speed_source=r.get("speed_source"), duration=r["duration_s"],
-                   duration_assumed=r.get("duration_assumed"), horizontal_scale=r.get("horizontal_scale"),
-                   gains=sorted(set(float(g) for g in r["gains"].values())),
-                   confidence=float((r.get("layout_info") or {}).get("confidence") or 0),
-                   ppmm=r.get("ppmm"), angle=r.get("angle"), rotation=r.get("rotation"),
-                   grid_residual=r.get("grid_residual_mm"), grid_residual_cell=r.get("grid_residual_cell_mm"),
-                   grid_snap=r.get("grid_snap_mm"), grid_fine=r.get("grid_fine_mm"),
-                   pulses_left=r.get("pulses_found"), pulses_right=r.get("pulses_right"),
-                   x0_rows=[float(v) for v in it.get("x0_rows", [])], scale_rows=[float(v) for v in it.get("scale_rows", [])],
-                   image_shape=list(cv2.imread(str(img_p)).shape[:2]),
-                   restore=r.get("restore"),
-                   # the reader's own score per lead (no ground truth), for abstention rules
-                   lead_quality={l: round(float(v.get("score", 0.0)), 3)
-                                 for l, v in (((r.get("quality") or {}).get("leads")) or {}).items() if isinstance(v, dict)})
+        rec.update(
+            ok=True,
+            layout=r["layout"],
+            rows=r["layout_rows"],
+            speed=r["speed_mm_per_s"],
+            speed_source=r.get("speed_source"),
+            duration=r["duration_s"],
+            duration_assumed=r.get("duration_assumed"),
+            horizontal_scale=r.get("horizontal_scale"),
+            gains=sorted(set(float(g) for g in r["gains"].values())),
+            confidence=float((r.get("layout_info") or {}).get("confidence") or 0),
+            ppmm=r.get("ppmm"),
+            angle=r.get("angle"),
+            rotation=r.get("rotation"),
+            grid_residual=r.get("grid_residual_mm"),
+            grid_residual_cell=r.get("grid_residual_cell_mm"),
+            grid_snap=r.get("grid_snap_mm"),
+            grid_fine=r.get("grid_fine_mm"),
+            pulses_left=r.get("pulses_found"),
+            pulses_right=r.get("pulses_right"),
+            x0_rows=[float(v) for v in it.get("x0_rows", [])],
+            scale_rows=[float(v) for v in it.get("scale_rows", [])],
+            image_shape=list(cv2.imread(str(img_p)).shape[:2]),
+            restore=r.get("restore"),
+            # the reader's own score per lead (no ground truth), for abstention rules
+            lead_quality={
+                l: round(float(v.get("score", 0.0)), 3)
+                for l, v in (((r.get("quality") or {}).get("leads")) or {}).items()
+                if isinstance(v, dict)
+            },
+        )
         snr_raw, _ = _snr_record(G, P, fs, align=False)
         snr_al, per = _snr_record(G, P, fs, align=True)
         rec.update(snr_raw=snr_raw, snr=snr_al, per_lead=per)
         # the two reported conventions (benchmarks/metrics.py): official Kaggle metric and PMcardio
         import metrics as MT
+
         klin, kper = MT.kaggle_image_snr(G, P, fs)
-        rec.update(kaggle_lin=float(klin), kaggle_db=float(10 * np.log10(max(klin, 1e-12))), kaggle_per_lead=kper,
-                   pm=MT.pm_image_metrics(G, P, fs))
+        rec.update(
+            kaggle_lin=float(klin),
+            kaggle_db=float(10 * np.log10(max(klin, 1e-12))),
+            kaggle_per_lead=kper,
+            pm=MT.pm_image_metrics(G, P, fs),
+        )
         # as the submission scores it: unknown samples inside each lead's window filled from
         # the nearest known ones (kaggle/submission.py _fill)
         kfill, _ = MT.kaggle_image_snr(G, _fill_windows(G, P), fs)
@@ -172,17 +204,25 @@ def _work(job):
         # signals at 250 Hz (float16) for diagnosis outside the runner
         step = max(1, int(round(fs / 250)))
         (out / "sig").mkdir(exist_ok=True)
-        np.savez_compressed(out / "sig" / f"{rid}-{typ}.npz", gt=G[:, ::step].astype(np.float16),
-                            pred=P[:, ::step].astype(np.float16), fs=fs / step)
+        np.savez_compressed(
+            out / "sig" / f"{rid}-{typ}.npz",
+            gt=G[:, ::step].astype(np.float16),
+            pred=P[:, ::step].astype(np.float16),
+            fs=fs / step,
+        )
         d = r["debug_image"]
         sc = min(1.0, 900 / d.shape[1])
-        cv2.imwrite(str(out / "img" / f"{rid}-{typ}.jpg"), cv2.resize(d, None, fx=sc, fy=sc,
-                    interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 62])
+        cv2.imwrite(
+            str(out / "img" / f"{rid}-{typ}.jpg"),
+            cv2.resize(d, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA),
+            [cv2.IMWRITE_JPEG_QUALITY, 62],
+        )
     except Exception as e:  # noqa: BLE001
         rec.update(ok=False, error=repr(e)[:200], trace=traceback.format_exc(limit=3)[-600:])
     rec["seconds"] = round(time.monotonic() - t0, 1)
     if keep_raw:
         import shutil
+
         (out / "raw").mkdir(exist_ok=True)
         shutil.copy(img_p, out / "raw" / f"{rid}-{typ}.png")
         shutil.copy(gt_p, out / "raw" / f"{rid}.csv")
@@ -191,8 +231,14 @@ def _work(job):
             Path(img_p).unlink()
         except OSError:
             pass
-    print(rid, typ, rec.get("layout"), None if rec.get("snr") is None else round(rec["snr"], 2),
-          rec.get("error", ""), flush=True)
+    print(
+        rid,
+        typ,
+        rec.get("layout"),
+        None if rec.get("snr") is None else round(rec["snr"], 2),
+        rec.get("error", ""),
+        flush=True,
+    )
     return rec
 
 
@@ -201,33 +247,44 @@ def report_both(results):
     PMcardio-style SNR / PCC / failure / RMSE. An image that failed to digitize scores as all
     leads missing (Kaggle: zeros submitted -> linear SNR ~1; PMcardio: every lead a failure)."""
     import metrics as MT
+
     by = defaultdict(list)
     for r in results:
         by[r.get("type", "?")].append(r)
-    L = ["### Kaggle metric (official) and PMcardio-style metrics", "",
-         "| Type | n | Kaggle score (dB) | Kaggle, holes filled as submitted (dB) | PM SNR (dB) | PM PCC | PM failed leads | PM SNR w/o failures | PM RMSE w/o failures (mV) |",
-         "|---|---|---|---|---|---|---|---|---|"]
+    L = [
+        "### Kaggle metric (official) and PMcardio-style metrics",
+        "",
+        "| Type | n | Kaggle score (dB) | Kaggle, holes filled as submitted (dB) | PM SNR (dB) | PM PCC | PM failed leads | PM SNR w/o failures | PM RMSE w/o failures (mV) |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
 
     def row(name, rs):
         kl = [r["kaggle_lin"] if r.get("ok") and "kaggle_lin" in r else 1.0 for r in rs]
         kf = [r.get("kaggle_fill_lin", r.get("kaggle_lin", 1.0)) if r.get("ok") else 1.0 for r in rs]
         pm = [r["pm"] if r.get("ok") and r.get("pm") else {l: None for l in MT.LEADS} for r in rs]
         s = MT.pm_summary(pm)
-        return (f"| {name} | {len(rs)} | {MT.kaggle_score(kl):.2f} | {MT.kaggle_score(kf):.2f} | {s['snr']:.2f} | {s['pcc']:.3f} | "
-                f"{100 * s['failure']:.1f}% | {s['snr_ok']:.2f} | {s['rmse_ok']:.3f} |")
+        return (
+            f"| {name} | {len(rs)} | {MT.kaggle_score(kl):.2f} | {MT.kaggle_score(kf):.2f} | {s['snr']:.2f} | {s['pcc']:.3f} | "
+            f"{100 * s['failure']:.1f}% | {s['snr_ok']:.2f} | {s['rmse_ok']:.3f} |"
+        )
+
     for t in sorted(by):
         L.append(row(t, by[t]))
     L.append(row("**all**", results))
-    L += ["", "Kaggle: 10·log10 of the mean LINEAR image SNR (official metric code, `benchmarks/metrics.py`). "
-          "PMcardio: per lead ±0.5 s Pearson alignment, median offset; failure = missing or < 50% covered "
-          "(PCC 0, SNR 0 dB)."]
+    L += [
+        "",
+        "Kaggle: 10·log10 of the mean LINEAR image SNR (official metric code, `benchmarks/metrics.py`). "
+        "PMcardio: per lead ±0.5 s Pearson alignment, median offset; failure = missing or < 50% covered "
+        "(PCC 0, SNR 0 dB).",
+    ]
     return "\n".join(L)
 
 
 def evaluate(a):
-    from run import download  # same download/CLI module
-    from concurrent.futures import ProcessPoolExecutor
     import ast
+    from concurrent.futures import ProcessPoolExecutor
+
+    from run import download  # same download/CLI module
 
     out: Path = a.out
     out.mkdir(parents=True, exist_ok=True)
@@ -273,31 +330,43 @@ def _report(out, results, cfg_kw):
     by = defaultdict(list)
     for r in ok:
         by[r["type"]].append(r)
-    L = ["# PhysioNet (Kaggle): ecgdig SNR", "",
-         f"{len({r['id'] for r in results})} records, {len(results)} images, {len(ok)} processed "
-         f"({len(results) - len(ok)} exceptions). Config: {cfg_kw or 'default'}.", "",
-         "SNR per image summed over the 12 leads on the shown samples. *Aligned*: up to ±0.2 s and mean "
-         "removed per lead (reimplementation; the official leaderboard may differ).", "",
-         "| Type | n | aligned SNR (mean) | median | raw SNR (mean) | most common layout | s/image |",
-         "|---|---|---|---|---|---|---|"]
+    L = [
+        "# PhysioNet (Kaggle): ecgdig SNR",
+        "",
+        f"{len({r['id'] for r in results})} records, {len(results)} images, {len(ok)} processed "
+        f"({len(results) - len(ok)} exceptions). Config: {cfg_kw or 'default'}.",
+        "",
+        "SNR per image summed over the 12 leads on the shown samples. *Aligned*: up to ±0.2 s and mean "
+        "removed per lead (reimplementation; the official leaderboard may differ).",
+        "",
+        "| Type | n | aligned SNR (mean) | median | raw SNR (mean) | most common layout | s/image |",
+        "|---|---|---|---|---|---|---|",
+    ]
     for t in sorted(by):
         v = [r["snr"] for r in by[t] if np.isfinite(r["snr"])]
         vr = [r["snr_raw"] for r in by[t] if np.isfinite(r["snr_raw"])]
         lay = max(set(r["layout"] for r in by[t]), key=[r["layout"] for r in by[t]].count)
-        L.append(f"| {t} | {len(by[t])} | {np.mean(v):.2f} dB | {np.median(v):.2f} | {np.mean(vr):.2f} | {lay} | "
-                 f"{np.mean([r['seconds'] for r in by[t]]):.1f} |")
+        L.append(
+            f"| {t} | {len(by[t])} | {np.mean(v):.2f} dB | {np.median(v):.2f} | {np.mean(vr):.2f} | {lay} | "
+            f"{np.mean([r['seconds'] for r in by[t]]):.1f} |"
+        )
     allv = [r["snr"] for r in ok if np.isfinite(r["snr"])]
     if allv:
         wl = allv + [0.0] * (len(results) - len(ok))
-        L += ["", f"**All: {np.mean(allv):.2f} dB (median {np.median(allv):.2f}).** Exceptions count as 0 dB "
-              f"in the competition mean; with them: {np.mean(wl):.2f} dB."]
+        L += [
+            "",
+            f"**All: {np.mean(allv):.2f} dB (median {np.median(allv):.2f}).** Exceptions count as 0 dB "
+            f"in the competition mean; with them: {np.mean(wl):.2f} dB.",
+        ]
     L += ["", report_both(results)]
     perl = defaultdict(list)
     for r in ok:
         for l, v in r.get("per_lead", {}).items():
             perl[l].append(v)
     if perl:
-        L += ["", "| Lead | mean SNR |", "|---|---|"] + [f"| {l} | {np.mean(perl[l]):.2f} dB |" for l in LEADS if l in perl]
+        L += ["", "| Lead | mean SNR |", "|---|---|"] + [
+            f"| {l} | {np.mean(perl[l]):.2f} dB |" for l in LEADS if l in perl
+        ]
     err = [r for r in results if not r.get("ok")]
     if err:
         L += ["", "## Exceptions", ""] + [f"- {r['id']}-{r['type']}: {r.get('error')}" for r in err[:30]]

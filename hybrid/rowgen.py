@@ -14,13 +14,13 @@ changes, neighbours at random spacing that overlap the target, calibration pulse
 labels), the paper/grid/degradation generator of hybrid/gen.py and a small residual warp
 (imperfect rectification). No page layout, template or test image is used.
 """
+
 from __future__ import annotations
 
 import os
 
 import cv2
 import numpy as np
-
 from gen import R, _blend, _degrade, _distractors, _grid_layer, _rand_color
 
 FS = 500
@@ -43,10 +43,11 @@ def _record(rng):
         x = np.nan_to_num(x)
     else:
         from ecgdig.synth import synth_signals
+
         x = synth_signals(rng).astype(np.float32)
         if x.shape[1] < 5000:
             x = np.pad(x, ((0, 0), (0, 5000 - x.shape[1])), mode="edge")
-    if rng.random() < 0.15:   # extreme amplitudes (giant QRS, low voltage)
+    if rng.random() < 0.15:  # extreme amplitudes (giant QRS, low voltage)
         x = x * rng.choice([0.4, 1.8, 2.5])
     return x
 
@@ -58,7 +59,7 @@ def _row_signal(rng, n, seg_len):
     leads = rng.permutation(12)
     i0 = int(rng.integers(0, max(1, rec.shape[1] - n)))
     if seg_len <= 0 or seg_len >= n + i0:
-        v = rec[leads[0], i0:i0 + n]
+        v = rec[leads[0], i0 : i0 + n]
         cuts = []
     else:
         v = np.empty(n, np.float32)
@@ -67,13 +68,13 @@ def _row_signal(rng, n, seg_len):
         first = int(rng.integers(1, seg_len))
         while j < n:
             e = min(n, j + (first if k == 0 else seg_len))
-            v[j:e] = rec[leads[k % 12], i0 + j:i0 + e] if i0 + e <= rec.shape[1] else rec[leads[k % 12], -(e - j):]
+            v[j:e] = rec[leads[k % 12], i0 + j : i0 + e] if i0 + e <= rec.shape[1] else rec[leads[k % 12], -(e - j) :]
             if e < n:
                 cuts.append(e)
             j, k = e, k + 1
     if len(v) < n:
         v = np.pad(v, (0, n - len(v)), mode="edge")
-    v = v + rng.normal(0, 0.003, n).cumsum() * 0.01   # slow baseline wander
+    v = v + rng.normal(0, 0.003, n).cumsum() * 0.01  # slow baseline wander
     return v, cuts
 
 
@@ -88,7 +89,7 @@ def _draw_row(lay, rng, y0, x0, xs_per_s, gain_px, n, seg_len, th, S, pulse, sep
     for p in parts:
         if len(p) > 1:
             cv2.polylines(lay, [p], False, 255, th, cv2.LINE_AA)
-    extra = []   # pulses and separators: ink of the row, but NOT its signal
+    extra = []  # pulses and separators: ink of the row, but NOT its signal
     if pulse:
         xa = x0 - rng.uniform(0.5, 2.0) * R
         h = gain_px
@@ -125,8 +126,8 @@ def _sparse_label(xs, ys, mx, my, yc, H, W, S, gap, xup=1):
     xc = xs + 0.5 / S - 0.5
     yv = ys + 0.5 / S - 0.5
     cols = (np.arange(W * xup, dtype=np.float64) + 0.5) / xup - 0.5
-    dy = np.interp(cols, np.arange(W, dtype=np.float64), my[0, :].astype(np.float64))   # my = y + dy(x)
-    dx = float(mx[int(np.clip(yc, 0, H - 1)), 0])                     # mx = x + dx(y), at the row
+    dy = np.interp(cols, np.arange(W, dtype=np.float64), my[0, :].astype(np.float64))  # my = y + dy(x)
+    dx = float(mx[int(np.clip(yc, 0, H - 1)), 0])  # mx = x + dx(y), at the row
     sc = cols + dx
     W = W * xup
     ok = (sc >= xc[0]) & (sc <= xc[-1])
@@ -142,7 +143,7 @@ def _sparse_label(xs, ys, mx, my, yc, H, W, S, gap, xup=1):
     return lab
 
 
-XUP = [int(os.environ.get("ROWGEN_XUP", "1"))]   # horizontal stretch (2 = 20 px/mm across, 10 down)
+XUP = [int(os.environ.get("ROWGEN_XUP", "1"))]  # horizontal stretch (2 = 20 px/mm across, 10 down)
 
 
 def sample(rng, size=512, width=None, xup=None):
@@ -168,7 +169,7 @@ def sample(rng, size=512, width=None, xup=None):
     th = max(1, int(round(pen * S)))
     # the strip is centred on the ESTIMATED baseline; the true one is off by a few mm
     yc = H / 2 + float(np.clip(rng.normal(0, 1.5), -4, 4)) * R
-    seg_s = float(rng.choice([2.5, 2.5, 5.0, 0.0]))         # lead change every 2.5 s / 5 s / none
+    seg_s = float(rng.choice([2.5, 2.5, 5.0, 0.0]))  # lead change every 2.5 s / 5 s / none
     seg_len = int(seg_s * FS)
     x0 = -rng.uniform(0, 3) * xs_per_s if rng.random() < 0.7 else rng.uniform(0.05, 0.5) * W
     x1 = W + 5 if rng.random() < 0.85 else rng.uniform(x0 + 0.3 * W, W)
@@ -176,8 +177,20 @@ def sample(rng, size=512, width=None, xup=None):
 
     tgt = np.zeros((H * S, W * S), np.uint8)
     oth = np.zeros((H * S, W * S), np.uint8)
-    xs_t, ys_t, extra = _draw_row(tgt, rng, yc, x0, xs_per_s, gain_px, n, seg_len, th, S,
-                                  pulse=x0 > 8 * R and rng.random() < 0.5, sep=rng.random() < 0.4)
+    xs_t, ys_t, extra = _draw_row(
+        tgt,
+        rng,
+        yc,
+        x0,
+        xs_per_s,
+        gain_px,
+        n,
+        seg_len,
+        th,
+        S,
+        pulse=x0 > 8 * R and rng.random() < 0.5,
+        sep=rng.random() < 0.4,
+    )
     # neighbouring rows: same pen, gain and speed, random spacing; large waves reach the target
     for side in (-1, 1):
         y = yc
@@ -185,8 +198,20 @@ def sample(rng, size=512, width=None, xup=None):
             y = y + side * rng.uniform(12, 45) * R
             if -60 * R < y < H + 60 * R:
                 xo = -rng.uniform(0, 3) * xs_per_s if rng.random() < 0.8 else rng.uniform(0, 0.5) * W
-                _, _, ex2 = _draw_row(oth, rng, y, xo, xs_per_s, gain_px, int((W + 5 - xo) / xs_per_s * FS),
-                                      seg_len, th, S, pulse=xo > 8 * R and rng.random() < 0.5, sep=rng.random() < 0.4)
+                _, _, ex2 = _draw_row(
+                    oth,
+                    rng,
+                    y,
+                    xo,
+                    xs_per_s,
+                    gain_px,
+                    int((W + 5 - xo) / xs_per_s * FS),
+                    seg_len,
+                    th,
+                    S,
+                    pulse=xo > 8 * R and rng.random() < 0.5,
+                    sep=rng.random() < 0.4,
+                )
                 extra += ex2
     for kind, g in extra:
         if kind == "poly":
@@ -194,9 +219,10 @@ def sample(rng, size=512, width=None, xup=None):
         else:
             cv2.line(oth, g[:2], g[2:], 255, max(th, int(rng.uniform(1, 2.5) * th)), cv2.LINE_AA)
     gap = None
-    if rng.random() < 0.08:   # gap in the target (faded, folded, occluded): no label there either
-        xa = rng.uniform(0, W) * S; xb = xa + rng.uniform(5, 60) * R * S
-        tgt[:, int(xa):int(xb)] = 0
+    if rng.random() < 0.08:  # gap in the target (faded, folded, occluded): no label there either
+        xa = rng.uniform(0, W) * S
+        xb = xa + rng.uniform(5, 60) * R * S
+        tgt[:, int(xa) : int(xb)] = 0
         gap = (xa / S, xb / S)
 
     lab = cv2.resize(tgt.astype(np.float32) / 255.0, (W, H), interpolation=cv2.INTER_AREA)
@@ -207,13 +233,20 @@ def sample(rng, size=512, width=None, xup=None):
     a_ink = rng.uniform(0.75, 1.0)
     img = _blend(img, np.maximum(lab, oth_) * a_ink, ink)
     img = np.clip(img, 0, 255).astype(np.uint8)
-    if rng.random() < 0.5:   # lead names next to the trace (the classic label-glued-to-trace case)
+    if rng.random() < 0.5:  # lead names next to the trace (the classic label-glued-to-trace case)
         font = cv2.FONT_HERSHEY_SIMPLEX if rng.random() < 0.6 else cv2.FONT_HERSHEY_DUPLEX
         for _ in range(int(rng.integers(1, 3))):
             s = str(rng.choice(["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]))
-            cv2.putText(img, s, (int(rng.uniform(0, W - 40)), int(yc - rng.uniform(-2, 12) * R)), font,
-                        rng.uniform(0.6, 1.4), ink if rng.random() < 0.7 else _rand_color(rng),
-                        int(rng.integers(1, 3)), cv2.LINE_AA)
+            cv2.putText(
+                img,
+                s,
+                (int(rng.uniform(0, W - 40)), int(yc - rng.uniform(-2, 12) * R)),
+                font,
+                rng.uniform(0.6, 1.4),
+                ink if rng.random() < 0.7 else _rand_color(rng),
+                int(rng.integers(1, 3)),
+                cv2.LINE_AA,
+            )
     img = _distractors(rng, img, H, W, ink)
     mx, my = _warp(rng, H, W)
     img = cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
@@ -226,11 +259,12 @@ def sample(rng, size=512, width=None, xup=None):
 
 if __name__ == "__main__":
     import sys
+
     rng = np.random.default_rng(int(sys.argv[2]) if len(sys.argv) > 2 else 0)
     tiles = []
-    for i in range(8):
+    for _i in range(8):
         im, lb = sample(rng, 384)
         ov = im.copy()
         ov[cv2.dilate((lb > 0.2).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = (0, 200, 0)
         tiles.append(np.hstack([im, ov]))
-    cv2.imwrite(sys.argv[1], np.vstack([np.hstack(tiles[i:i + 2]) for i in range(0, 8, 2)]))
+    cv2.imwrite(sys.argv[1], np.vstack([np.hstack(tiles[i : i + 2]) for i in range(0, 8, 2)]))

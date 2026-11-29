@@ -9,11 +9,11 @@ position. The integer lattice coordinates still come from the classical unwrappi
 ecg-torch-renderer photographs pages (perspective, curl, folds, shadows, phone optics) and returns
 the observed position of every visible 5 mm node; the label is a Gaussian of sigma ~1 px at each.
 """
+
 from __future__ import annotations
 
-import os
-
 import math
+import os
 
 import numpy as np
 import torch
@@ -23,14 +23,17 @@ import torch.nn.functional as F
 class GridPoints:
     def __init__(self, device, size=512, page_hw=(1536, 2048), pages=2, sigma=1.0, seed=0):
         from ecg_gpu import ECGSupervisionLayer, GridPointConfig, RenderConfig, SupervisionConfig
+
         if os.environ.get("RENDER_PAGE"):
             page_hw = tuple(int(v) for v in os.environ["RENDER_PAGE"].split("x"))
         self.dev = torch.device(device)
         self.size, self.pages = size, pages
         self.layer = ECGSupervisionLayer(
-            fs=500, config=RenderConfig(height=page_hw[0], width=page_hw[1]),
-            supervision=SupervisionConfig(outputs=("grid_points_mask",),
-                                          grid_point_config=GridPointConfig(sigma_pixels=sigma)),
+            fs=500,
+            config=RenderConfig(height=page_hw[0], width=page_hw[1]),
+            supervision=SupervisionConfig(
+                outputs=("grid_points_mask",), grid_point_config=GridPointConfig(sigma_pixels=sigma)
+            ),
         ).to(self.dev)
         self.layer.train()
         p = os.environ.get("ECG_BANK", "")
@@ -42,6 +45,7 @@ class GridPoints:
             x = np.stack([np.asarray(self.bank[i], np.float32) for i in self.rng.integers(0, len(self.bank), n)])
         else:
             from ecgdig.synth import synth_signals
+
             x = np.stack([synth_signals(self.rng)[:, :5000].astype(np.float32) for _ in range(n)])
         return torch.from_numpy(np.nan_to_num(x)).to(self.dev)
 
@@ -56,11 +60,12 @@ class GridPoints:
         xs, ys = [], []
         for _ in range(n):
             p = int(self.rng.integers(P))
-            y0 = int(self.rng.integers(0, max(1, H - S + 1))); x0 = int(self.rng.integers(0, max(1, W - S + 1)))
-            xs.append(img[p, :, y0:y0 + S, x0:x0 + S])
-            t = hm[p, :, y0:y0 + S, x0:x0 + S]
+            y0 = int(self.rng.integers(0, max(1, H - S + 1)))
+            x0 = int(self.rng.integers(0, max(1, W - S + 1)))
+            xs.append(img[p, :, y0 : y0 + S, x0 : x0 + S])
+            t = hm[p, :, y0 : y0 + S, x0 : x0 + S]
             if valid is not None:
-                t = t * (valid[p, :, y0:y0 + S, x0:x0 + S] > 0.5)
+                t = t * (valid[p, :, y0 : y0 + S, x0 : x0 + S] > 0.5)
             ys.append(t)
         return torch.stack(xs), torch.stack(ys)
 
@@ -86,12 +91,16 @@ class GridPhase:
 
     def __init__(self, device, size=512, page_hw=(1536, 2048), pages=2, seed=0):
         from ecg_gpu import ECGSupervisionLayer, RenderConfig, SupervisionConfig
+
         if os.environ.get("RENDER_PAGE"):
             page_hw = tuple(int(v) for v in os.environ["RENDER_PAGE"].split("x"))
         self.dev = torch.device(device)
         self.size, self.pages, self.hw = size, pages, page_hw
-        self.layer = ECGSupervisionLayer(fs=500, config=RenderConfig(height=page_hw[0], width=page_hw[1]),
-                                         supervision=SupervisionConfig(outputs=("trace_mask",))).to(self.dev)
+        self.layer = ECGSupervisionLayer(
+            fs=500,
+            config=RenderConfig(height=page_hw[0], width=page_hw[1]),
+            supervision=SupervisionConfig(outputs=("trace_mask",)),
+        ).to(self.dev)
         self.layer.train()
         p = os.environ.get("ECG_BANK", "")
         self.bank = np.load(p, mmap_mode="r") if p and os.path.exists(p) else None
@@ -103,8 +112,7 @@ class GridPhase:
     def pages_targets(self):
         """Render self.pages photos -> images (P, 3, H, W) and targets (P, 10, H, W)."""
         H, W = self.hw
-        r = self.layer.render_batch(self._signals(self.pages), 500, stage="image", photo=True,
-                                    return_field=True)
+        r = self.layer.render_batch(self._signals(self.pages), 500, stage="image", photo=True, return_field=True)
         img = r.image.float().clamp(0, 1)
         return img, phase_targets(r.inverse_field.float(), r.metadata, H, W)
 
@@ -115,13 +123,15 @@ class GridPhase:
         S = self.size
         xs, ys = [], []
         for _ in range(n):
-            for _try in range(4):   # prefer crops that contain grid paper
+            for _try in range(4):  # prefer crops that contain grid paper
                 p = int(self.rng.integers(P))
-                y0 = int(self.rng.integers(0, max(1, H - S + 1))); x0 = int(self.rng.integers(0, max(1, W - S + 1)))
-                tt = t[p, :, y0:y0 + S, x0:x0 + S]
+                y0 = int(self.rng.integers(0, max(1, H - S + 1)))
+                x0 = int(self.rng.integers(0, max(1, W - S + 1)))
+                tt = t[p, :, y0 : y0 + S, x0 : x0 + S]
                 if float(tt[8].mean()) > 0.2:
                     break
-            xs.append(img[p, :, y0:y0 + S, x0:x0 + S]); ys.append(tt)
+            xs.append(img[p, :, y0 : y0 + S, x0 : x0 + S])
+            ys.append(tt)
         return torch.stack(xs), torch.stack(ys)
 
 
@@ -149,8 +159,18 @@ def phase_targets(field, meta, H, W):
     px_mm = det.rsqrt()
     w1 = ((px_mm - 2.0) / 2.0).clamp(0, 1) * conf
     tau = 2 * math.pi
-    ch = [torch.cos(tau * u / 5), torch.sin(tau * u / 5), torch.cos(tau * v / 5), torch.sin(tau * v / 5),
-          torch.cos(tau * u), torch.sin(tau * u), torch.cos(tau * v), torch.sin(tau * v), conf, w1]
+    ch = [
+        torch.cos(tau * u / 5),
+        torch.sin(tau * u / 5),
+        torch.cos(tau * v / 5),
+        torch.sin(tau * v / 5),
+        torch.cos(tau * u),
+        torch.sin(tau * u),
+        torch.cos(tau * v),
+        torch.sin(tau * v),
+        conf,
+        w1,
+    ]
     out = torch.stack(ch, 1)
     return torch.where(conf[:, None] > 0, out, torch.zeros_like(out)).nan_to_num(0.0)
 
@@ -184,10 +204,12 @@ def decode(out):
     """Network output -> (u, v) in mm modulo 5 (5 mm phase, refined by the 1 mm phase) and the
     confidence. out: (n, 9, S, S)."""
     tau = 2 * math.pi
+
     def axis(c5, s5, c1, s1):
         u5 = torch.atan2(s5, c5) / tau * 5
         u1 = torch.atan2(s1, c1) / tau
         return (u5 + torch.remainder(u1 - u5 + 0.5, 1.0) - 0.5) % 5, u5 % 5
+
     u, u5 = axis(out[:, 0], out[:, 1], out[:, 4], out[:, 5])
     v, v5 = axis(out[:, 2], out[:, 3], out[:, 6], out[:, 7])
     return u, v, u5, v5, torch.sigmoid(out[:, 8])
@@ -204,14 +226,16 @@ def phase_error_mm(out, y):
         u, v, u5, v5, _ = decode(torch.cat([t, y[:, 8:9]], 1))
         pu, pv, pu5, pv5, _ = decode(out)
         cd = lambda a, b: (torch.remainder(a - b + 2.5, 5.0) - 2.5).abs()  # noqa: E731
-        e = torch.maximum(cd(pu, u), cd(pv, v)); e5 = torch.maximum(cd(pu5, u5), cd(pv5, v5))
+        e = torch.maximum(cd(pu, u), cd(pv, v))
+        e5 = torch.maximum(cd(pu5, u5), cd(pv5, v5))
         s = torch.stack([(e * m).sum((1, 2)) / m.sum((1, 2)).clamp_min(1)])[0]
         if best is None:
             best = [s, e, e5]
         else:
             k = s < best[0]
             best[0] = torch.where(k, s, best[0])
-            best[1] = torch.where(k[:, None, None], e, best[1]); best[2] = torch.where(k[:, None, None], e5, best[2])
+            best[1] = torch.where(k[:, None, None], e, best[1])
+            best[2] = torch.where(k[:, None, None], e5, best[2])
     return best[1][m1], best[2][m]
 
 
@@ -219,6 +243,7 @@ def peaks(prob, thr=0.3, k=5):
     """Sub-pixel node positions from a heatmap: local maxima above thr, refined by the weighted
     centroid of their 3x3 neighbourhood. prob: (H, W) tensor -> (N, 2) xy in pixel centres."""
     import torch.nn.functional as F
+
     p = prob[None, None]
     mx = F.max_pool2d(p, k, 1, k // 2)
     yy, xx = torch.nonzero((p == mx)[0, 0] & (prob > thr), as_tuple=True)
@@ -235,7 +260,9 @@ def peaks(prob, thr=0.3, k=5):
 
 if __name__ == "__main__":
     import sys
+
     import cv2
+
     g = GridPoints("cuda" if torch.cuda.is_available() else "cpu", size=384, page_hw=(768, 1024), pages=1)
     x, y = g.batch(4)
     tiles = []

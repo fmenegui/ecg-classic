@@ -11,6 +11,7 @@ A memoized function must be pure: its result depends only on its arguments (comp
 content: arrays by a hash of their bytes) and on the values returned by its `flags` callable
 (module switches it reads). The caller always gets its own copy of the result, so writing into
 it never reaches the cache. `tests/test_scope.py` and `tests/test_golden.py` check both."""
+
 from __future__ import annotations
 
 import functools
@@ -93,15 +94,22 @@ def module_flags(module) -> tuple:
     """Values of a module's switches (its module-level one-element lists), for cache keys.
     `module` is a module or its name (looked up when called, so a decorator can name its own)."""
     import sys
+
     if isinstance(module, str):
         module = sys.modules[module]
-    return tuple((k, repr(v[0])) for k, v in sorted(vars(module).items())
-                 if isinstance(v, list) and len(v) == 1 and not k.startswith("__")
-                 and (v[0] is None or isinstance(v[0], (bool, int, float, str))))
+    return tuple(
+        (k, repr(v[0]))
+        for k, v in sorted(vars(module).items())
+        if isinstance(v, list)
+        and len(v) == 1
+        and not k.startswith("__")
+        and (v[0] is None or isinstance(v[0], (bool, int, float, str)))
+    )
 
 
 def memo(flags=None):
     """Decorator: cache a pure function's results within a digitize() call (see the module doc)."""
+
     def deco(fn):
         cache = register({})
 
@@ -120,7 +128,9 @@ def memo(flags=None):
             out = fn(*args, **kwargs)
             cache[key] = copy_result(out)
             return out
+
         wrapper.cache = cache
         wrapper.uncached = fn
         return wrapper
+
     return deco

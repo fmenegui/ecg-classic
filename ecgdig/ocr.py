@@ -5,32 +5,72 @@ several TrueType fonts; the candidate word in the image is cropped, normalized i
 compared by normalized correlation (after smoothing, to tolerate font differences), with an
 aspect-ratio penalty. Returns, per word, a distribution over the labels.
 """
+
 from __future__ import annotations
 
 import os
 from functools import lru_cache
 
+import cv2
 import numpy as np
 
 from . import scope as _scope  # noqa: E402
-import cv2
 
 # printed label -> canonical name (layouts.LEAD_NAMES)
 VOCAB = {
-    "I": "I", "II": "II", "III": "III",
-    "aVR": "aVR", "aVL": "aVL", "aVF": "aVF", "AVR": "aVR", "AVL": "aVL", "AVF": "aVF",
-    "-aVR": "-aVR", "-AVR": "-aVR",
-    "V1": "V1", "V2": "V2", "V3": "V3", "V4": "V4", "V5": "V5", "V6": "V6",
-    "v1": "V1", "v2": "V2", "v3": "V3", "v4": "V4", "v5": "V5", "v6": "V6",
-    "avr": "aVR", "avl": "aVL", "avf": "aVF",
+    "I": "I",
+    "II": "II",
+    "III": "III",
+    "aVR": "aVR",
+    "aVL": "aVL",
+    "aVF": "aVF",
+    "AVR": "aVR",
+    "AVL": "aVL",
+    "AVF": "aVF",
+    "-aVR": "-aVR",
+    "-AVR": "-aVR",
+    "V1": "V1",
+    "V2": "V2",
+    "V3": "V3",
+    "V4": "V4",
+    "V5": "V5",
+    "V6": "V6",
+    "v1": "V1",
+    "v2": "V2",
+    "v3": "V3",
+    "v4": "V4",
+    "v5": "V5",
+    "v6": "V6",
+    "avr": "aVR",
+    "avl": "aVL",
+    "avf": "aVF",
     # rhythm strip labelled in parentheses: "Rhythm (II) 10 mm/mV"
-    "(I)": "I", "(II)": "II", "(III)": "III", "(V1)": "V1", "(V5)": "V5", "(aVF)": "aVF",
+    "(I)": "I",
+    "(II)": "II",
+    "(III)": "III",
+    "(V1)": "V1",
+    "(V5)": "V5",
+    "(aVF)": "aVF",
 }
-_FONT_DIRS = ["/usr/share/fonts/truetype/freefont", "/usr/share/fonts/truetype/liberation",
-              "/usr/share/fonts/truetype/dejavu"]
-_FONTS = ["FreeSerif.ttf", "FreeSerifBold.ttf", "FreeSans.ttf", "FreeSansBold.ttf", "FreeMono.ttf",
-          "LiberationSans-Regular.ttf", "LiberationSerif-Regular.ttf", "LiberationSansNarrow-Regular.ttf",
-          "DejaVuSans.ttf", "DejaVuSerif.ttf", "DejaVuSansCondensed.ttf", "DejaVuSansMono.ttf"]
+_FONT_DIRS = [
+    "/usr/share/fonts/truetype/freefont",
+    "/usr/share/fonts/truetype/liberation",
+    "/usr/share/fonts/truetype/dejavu",
+]
+_FONTS = [
+    "FreeSerif.ttf",
+    "FreeSerifBold.ttf",
+    "FreeSans.ttf",
+    "FreeSansBold.ttf",
+    "FreeMono.ttf",
+    "LiberationSans-Regular.ttf",
+    "LiberationSerif-Regular.ttf",
+    "LiberationSansNarrow-Regular.ttf",
+    "DejaVuSans.ttf",
+    "DejaVuSerif.ttf",
+    "DejaVuSansCondensed.ttf",
+    "DejaVuSansMono.ttf",
+]
 TH = 32  # normalized height (px)
 
 
@@ -50,7 +90,7 @@ def _crop(mask: np.ndarray):
     ys, xs = np.nonzero(mask)
     if len(ys) == 0:
         return None
-    return mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1].astype(np.float32)
+    return mask[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1].astype(np.float32)
 
 
 def _norm(mask: np.ndarray, width: int | None = None) -> np.ndarray:
@@ -77,11 +117,12 @@ def _norm_crop(m, width=None):
 def templates():
     """[(text, canonical_name, aspect, normalized_template)]"""
     from PIL import Image, ImageDraw, ImageFont
+
     out = []
     for fp in _font_paths():
         font = ImageFont.truetype(fp, 64)
         for txt, canon in VOCAB.items():
-            for t in ({txt, txt.replace("-", "–")} if "-" in txt else {txt}):
+            for t in {txt, txt.replace("-", "–")} if "-" in txt else {txt}:
                 im = Image.new("L", (64 * (len(t) + 2), 110), 0)
                 ImageDraw.Draw(im).text((20, 10), t, fill=255, font=font)
                 m = np.array(im) > 127
@@ -129,7 +170,7 @@ def classify_word(mask: np.ndarray) -> dict:
         v = (stack * a).sum(axis=(1, 2))
         for j, i in enumerate(ids):
             ncc[i] = float(v[j])
-    for i, (txt, canon, asp, m) in enumerate(templates()):
+    for i, (_txt, canon, asp, _m) in enumerate(templates()):
         if i not in ncc:
             continue
         pen = np.exp(-abs(np.log(asp_c / asp)) / 0.35)
@@ -158,9 +199,10 @@ def find_words(text_mask: np.ndarray, R: float, min_h_mm=1.4, max_h_mm=8.0):
     sorted by x0; a binary search gives the range). On a page with thousands of components
     (dotted grid, noise) the full quadratic loop took tens of seconds."""
     from bisect import bisect_left, bisect_right
+
     n, lab, st, _ = cv2.connectedComponentsWithStats(text_mask.astype(np.uint8), connectivity=8)
     boxes = []
-    for x, y, w, h, a in st[1:].tolist():        # Python ints: faster scalar arithmetic
+    for x, y, w, h, a in st[1:].tolist():  # Python ints: faster scalar arithmetic
         if a < 4 or h > max_h_mm * R or w > 25 * R:
             continue
         boxes.append([x, y, x + w, y + h])
@@ -173,7 +215,8 @@ def find_words(text_mask: np.ndarray, R: float, min_h_mm=1.4, max_h_mm=8.0):
     for i, b in enumerate(boxes):
         if used[i]:
             continue
-        cur = list(b); used[i] = True
+        cur = list(b)
+        used[i] = True
         changed = True
         while changed:
             changed = False
@@ -190,9 +233,10 @@ def find_words(text_mask: np.ndarray, R: float, min_h_mm=1.4, max_h_mm=8.0):
                     # lowercase/minus sign: partial vertical overlap is enough
                     if gap < 0.7 * hh and vo > -0.1 * hh and vo > 0.25 * min(c[3] - c[1], cur[3] - cur[1]) - 1:
                         cur = [min(cur[0], c[0]), min(cur[1], c[1]), max(cur[2], c[2]), max(cur[3], c[3])]
-                        used[j] = True; changed = True
+                        used[j] = True
+                        changed = True
                         g = 0.7 * max(cur[3] - cur[1], hmax, 1)
-                        hi = bisect_left(x0s, cur[2] + g)       # cur grew: so did the reach to the right
+                        hi = bisect_left(x0s, cur[2] + g)  # cur grew: so did the reach to the right
                 j += 1
         h = cur[3] - cur[1]
         if min_h_mm * R <= h <= max_h_mm * R:
@@ -204,6 +248,7 @@ def find_words(text_mask: np.ndarray, R: float, min_h_mm=1.4, max_h_mm=8.0):
 def char_templates():
     """[(character, aspect, mask)] for digits 1-6 and R/L/F."""
     from PIL import Image, ImageDraw, ImageFont
+
     out = []
     for fp in _font_paths():
         font = ImageFont.truetype(fp, 64)
@@ -219,7 +264,7 @@ def char_templates():
 def _last_char(mask: np.ndarray):
     """Crop of the last character: last connected component (or the right 40%)."""
     ys, xs = np.nonzero(mask)
-    m = mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1].astype(np.uint8)
+    m = mask[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1].astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
     H = m.shape[0]
     comps = [i for i in range(1, n) if st[i, cv2.CC_STAT_HEIGHT] >= 0.45 * H]
@@ -228,7 +273,7 @@ def _last_char(mask: np.ndarray):
         return lab == i
     w = m.shape[1]
     out = np.zeros_like(m, bool)
-    out[:, int(0.6 * w):] = m[:, int(0.6 * w):] > 0
+    out[:, int(0.6 * w) :] = m[:, int(0.6 * w) :] > 0
     return out
 
 
@@ -264,13 +309,15 @@ def _trim_marks(mask: np.ndarray):
     runs, a = [], nz[0]
     for i in range(1, len(nz)):
         if nz[i] != nz[i - 1] + 1:
-            runs.append((a, nz[i - 1])); a = nz[i]
+            runs.append((a, nz[i - 1]))
+            a = nz[i]
     runs.append((a, nz[-1]))
     H = np.ptp(np.nonzero(mask.any(1))[0]) + 1
 
     def tall(r):
-        rr = np.nonzero(mask[:, r[0]:r[1] + 1].any(1))[0]
+        rr = np.nonzero(mask[:, r[0] : r[1] + 1].any(1))[0]
         return np.ptp(rr) + 1 >= 0.6 * H
+
     i0, i1 = 0, len(runs) - 1
     while i0 < i1 and not tall(runs[i0]):
         i0 += 1
@@ -278,9 +325,9 @@ def _trim_marks(mask: np.ndarray):
         i1 -= 1
     if i0 == 0 and i1 == len(runs) - 1:
         return None
-    m = mask[:, runs[i0][0]:runs[i1][1] + 1]
+    m = mask[:, runs[i0][0] : runs[i1][1] + 1]
     rr = np.nonzero(m.any(1))[0]
-    return m[rr[0]:rr[-1] + 1]
+    return m[rr[0] : rr[-1] + 1]
 
 
 OCR_TRIM_BARS = [True]
@@ -296,7 +343,8 @@ def _trim_bars(mask: np.ndarray):
     runs, a = [], nz[0]
     for i in range(1, len(nz)):
         if nz[i] != nz[i - 1] + 1:
-            runs.append((a, nz[i - 1])); a = nz[i]
+            runs.append((a, nz[i - 1]))
+            a = nz[i]
     runs.append((a, nz[-1]))
     if len(runs) < 2:
         return []
@@ -311,10 +359,10 @@ def _trim_bars(mask: np.ndarray):
                 break
             if i0 == 0 and i1 == len(runs) - 1:
                 continue
-            m = mask[:, runs[i0][0]:runs[i1][1] + 1]
+            m = mask[:, runs[i0][0] : runs[i1][1] + 1]
             rr = np.nonzero(m.any(1))[0]
             if len(rr) and m.sum() >= 10:
-                out.append(m[rr[0]:rr[-1] + 1])
+                out.append(m[rr[0] : rr[-1] + 1])
     return out
 
 
@@ -334,8 +382,7 @@ def read_label(mask: np.ndarray) -> dict:
         for t in _trim_bars(mask):
             d2 = _read_label(t)
             # demand a clear reading: the trimmed variant may not become "I" (a single bar)
-            if d2 and max(d2.values()) >= 0.5 and list(d2) != ["I"] and \
-                    (not d or max(d2.values()) > max(d.values())):
+            if d2 and max(d2.values()) >= 0.5 and list(d2) != ["I"] and (not d or max(d2.values()) > max(d.values())):
                 d = d2
     return d
 
@@ -360,16 +407,29 @@ def _read_label(mask: np.ndarray) -> dict:
     return d
 
 
-SPEED_WORDS = {"25mm/s": 25.0, "50mm/s": 50.0, "25 mm/s": 25.0, "50 mm/s": 50.0,
-               "12.5mm/s": 12.5, "12,5mm/s": 12.5,
-               # negatives: similar words that are NOT a speed
-               "10mm/mV": 0.0, "5mm/mV": 0.0, "20mm/mV": 0.0, "10 mm/mV": 0.0, "10/5mm/mV": 0.0,
-               "150 Hz": 0.0, "40Hz": 0.0, "bpm": 0.0}
+SPEED_WORDS = {
+    "25mm/s": 25.0,
+    "50mm/s": 50.0,
+    "25 mm/s": 25.0,
+    "50 mm/s": 50.0,
+    "12.5mm/s": 12.5,
+    "12,5mm/s": 12.5,
+    # negatives: similar words that are NOT a speed
+    "10mm/mV": 0.0,
+    "5mm/mV": 0.0,
+    "20mm/mV": 0.0,
+    "10 mm/mV": 0.0,
+    "10/5mm/mV": 0.0,
+    "150 Hz": 0.0,
+    "40Hz": 0.0,
+    "bpm": 0.0,
+}
 
 
 @lru_cache(maxsize=1)
 def speed_templates():
     from PIL import Image, ImageDraw, ImageFont
+
     out = []
     for fp in _font_paths():
         font = ImageFont.truetype(fp, 64)
@@ -397,7 +457,7 @@ def read_speed(text_mask: np.ndarray, R: float, min_score=0.45, debug=False):
         if asp_c < 2.0:
             continue
         sc_best, v_best = 0.0, None
-        for i, (t, v, asp, m) in enumerate(speed_templates()):
+        for i, (_t, v, asp, m) in enumerate(speed_templates()):
             W = max(4, int(round(TH * asp)))
             a = _norm(crop, W)
             k = ("s", i, W)
@@ -423,7 +483,7 @@ def read_speed(text_mask: np.ndarray, R: float, min_score=0.45, debug=False):
             b = a
             while b + 1 < len(colp) and colp[b + 1]:
                 b += 1
-            ch = crop[:, a:b + 1]
+            ch = crop[:, a : b + 1]
             rr = np.nonzero(ch.any(1))[0]
             if len(rr) and np.ptp(rr) + 1 >= 0.5 * crop.shape[0]:
                 first = ch

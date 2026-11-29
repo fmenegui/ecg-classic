@@ -8,6 +8,7 @@ readings' layouts, their self-describing features (digitize.reading_features) an
 against the truth: PMcardio-style mean over the 12 leads of each lead's segment SNR (every shown
 run aligned as benchmarks/pmcardio/eval_pm.py does; a lead not read counts 0 dB).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -19,7 +20,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "benchmarks" / "pmcardio"))
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "benchmarks" / "pmcardio"))
 
 LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
 
@@ -27,6 +29,7 @@ LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V
 def score(sig, shown, leads, signals):
     """Mean over the 12 leads of the lead SNR (dB, 0 when the lead was not read)."""
     import eval_pm as E
+
     out = []
     S = {str(n): np.asarray(v, float) for n, v in zip(leads, signals)} if signals is not None else {}
     for li, L in enumerate(LEADS):
@@ -49,6 +52,7 @@ def score(sig, shown, leads, signals):
 def _one(args):
     png, cfg = args
     from ecgdig import Config, digitize
+
     z = np.load(png.with_suffix(".npz"))
     sig, shown = z["sig"].astype(float), z["shown"].astype(bool)
     row = dict(key=png.stem, layout=str(z["layout"]), degradation=str(z["degradation"]))
@@ -62,10 +66,17 @@ def _one(args):
     o = ps.get("other")
     s_other = score(sig, shown, o["leads"], o["signals"]) if o else 0.0
     sc, sn = (s_chosen, s_other) if chosen == "classical" else (s_other, s_chosen)
-    return dict(row, chosen=chosen, snr_classical=sc, snr_network=sn,
-                layout_classical=ps.get("layout_classical"), layout_network=ps.get("layout_network"),
-                features_classical=ps.get("features_classical"), features_network=ps.get("features_network"),
-                errors=ps.get("errors"))
+    return dict(
+        row,
+        chosen=chosen,
+        snr_classical=sc,
+        snr_network=sn,
+        layout_classical=ps.get("layout_classical"),
+        layout_network=ps.get("layout_network"),
+        features_classical=ps.get("features_classical"),
+        features_network=ps.get("features_network"),
+        errors=ps.get("errors"),
+    )
 
 
 def main():
@@ -89,7 +100,8 @@ def main():
     todo = [p for p in pngs if p.stem not in done]
     with open(a.out, "a") as f, ProcessPoolExecutor(a.jobs) as ex:
         for i, row in enumerate(ex.map(_one, [(p, cfg) for p in todo])):
-            f.write(json.dumps(row) + "\n"); f.flush()
+            f.write(json.dumps(row) + "\n")
+            f.flush()
             if i % 20 == 0:
                 print(f"{i + 1}/{len(todo)} read", flush=True)
     print("done", len(todo), "pages ->", a.out)

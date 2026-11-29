@@ -2,8 +2,8 @@
 (Kaggle verbatim and PMcardio-style) against hand-computed cases, the PM-ECG-ID evaluator
 (processes, cache, rescore, oracle layout, empty shard), merge, paired comparisons and the
 development leaderboard table."""
+
 import json
-import os
 import runpy
 import sys
 from pathlib import Path
@@ -38,7 +38,6 @@ LB = _load("leaderboard", ROOT / "benchmarks" / "leaderboard.py")
 from ecgdig.layouts import LEADS, LIBRARY  # noqa: E402
 from ecgdig.synth import render, synth_signals  # noqa: E402
 
-
 # ----------------------------------------------------------------------------------- metrics
 
 
@@ -48,10 +47,11 @@ def test_kaggle_metric_cases():
     g[1] = np.sin(2 * np.pi * 1.1 * t)
     lin, per = MT.kaggle_image_snr(g, g.copy(), 500)
     assert lin == MT.PERFECT_SCORE and set(per) == {"II"}
-    p = g.copy(); p[1] = np.roll(g[1], 20) + 0.3                    # shifted 40 ms and offset: both removed
+    p = g.copy()
+    p[1] = np.roll(g[1], 20) + 0.3  # shifted 40 ms and offset: both removed
     lin2, _ = MT.kaggle_image_snr(g, p, 500)
     assert 10 * np.log10(lin2) > 20
-    lin3, _ = MT.kaggle_image_snr(g, np.full_like(g, np.nan), 500)    # nothing read: zeros
+    lin3, _ = MT.kaggle_image_snr(g, np.full_like(g, np.nan), 500)  # nothing read: zeros
     assert lin3 == pytest.approx(1.0)
     assert MT.compute_snr(0.0, 1.0) == 0 and MT.compute_snr(1.0, 0.0) == MT.PERFECT_SCORE
     assert MT.kaggle_score([1.0, 99.0]) == pytest.approx(10 * np.log10(50))
@@ -61,11 +61,15 @@ def test_kaggle_metric_cases():
 def test_pm_metric_cases():
     t = np.arange(5000) / 500
     s = np.sin(2 * np.pi * 1.3 * t) + 0.2 * np.sin(2 * np.pi * 7 * t)
-    gt = np.full((12, 5000), np.nan); gt[0, :1250] = s[:1250]; gt[1] = s
-    pr = np.full((12, 5000), np.nan); pr[0] = np.roll(s, 30) + 1.0; pr[1, :1000] = s[:1000]
+    gt = np.full((12, 5000), np.nan)
+    gt[0, :1250] = s[:1250]
+    gt[1] = s
+    pr = np.full((12, 5000), np.nan)
+    pr[0] = np.roll(s, 30) + 1.0
+    pr[1, :1000] = s[:1000]
     out = MT.pm_image_metrics(gt, pr, 500)
-    assert out["I"]["pcc"] > 0.99 and out["I"]["snr"] > 30         # shift and offset removed
-    assert out["II"] is None                                          # covers < 50 % of the reference
+    assert out["I"]["pcc"] > 0.99 and out["I"]["snr"] > 30  # shift and offset removed
+    assert out["II"] is None  # covers < 50 % of the reference
     sm = MT.pm_summary([out])
     assert sm["leads"] == 2 and sm["failure"] == pytest.approx(0.5) and sm["snr"] == pytest.approx(out["I"]["snr"] / 2)
     assert MT.pm_lead_metrics(s[:100], np.full(100, np.nan)) is None
@@ -81,6 +85,7 @@ SCEN = ["photos_scan", "blur_3"]
 def fake_pm(tmp_path_factory):
     """Two scenarios x two ECGs, 3x4+1 pages, in the database's file layout."""
     import pandas as pd
+
     d = tmp_path_factory.mktemp("pm")
     root, gt = d / "visual_data", d / "gt"
     gt.mkdir()
@@ -92,7 +97,7 @@ def fake_pm(tmp_path_factory):
         cuts = np.zeros((1250, 12), np.float32)
         for r in lay[:3]:
             for c, name in enumerate(r):
-                cuts[:, LEADS.index(name)] = sig[LEADS.index(name), c * 1250:(c + 1) * 1250]
+                cuts[:, LEADS.index(name)] = sig[LEADS.index(name), c * 1250 : (c + 1) * 1250]
         L[str(ecg)] = cuts
         RH[str(ecg)] = sig[1][:, None].astype(np.float32)
         for si, sc in enumerate(SCEN):
@@ -102,9 +107,19 @@ def fake_pm(tmp_path_factory):
             rel = f"{sc}/{ecg}_{si}.png"
             (root / sc).mkdir(parents=True, exist_ok=True)
             cv2.imwrite(str(root / rel), img)
-            rows.append({"Image relative path": rel, "ECG ID": ecg, "Image ID": 10 * e + si, "ECG format": "3x4+1R",
-                         "ECG number of pages": 1, "Image page": 0, "ECG number of columns per page": 4,
-                         "ECG number of rows per page": 3, "ECG number of rhythm leads": 1})
+            rows.append(
+                {
+                    "Image relative path": rel,
+                    "ECG ID": ecg,
+                    "Image ID": 10 * e + si,
+                    "ECG format": "3x4+1R",
+                    "ECG number of pages": 1,
+                    "Image page": 0,
+                    "ECG number of columns per page": 4,
+                    "ECG number of rows per page": 3,
+                    "ECG number of rhythm leads": 1,
+                }
+            )
     np.savez(gt / "leads.npz", **L)
     np.savez(gt / "rhythms.npz", **RH)
     pd.DataFrame(rows).to_csv(d / "meta.csv", index=False)
@@ -113,8 +128,24 @@ def fake_pm(tmp_path_factory):
 
 
 def _eval(d, out, monkeypatch, *extra):
-    monkeypatch.setattr(sys, "argv", ["eval_pm.py", "--root", str(d / "visual_data"), "--gt", str(d / "gt"),
-                                      "--meta", str(d / "meta.csv"), "--out", str(out), "--jobs", "1", *extra])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "eval_pm.py",
+            "--root",
+            str(d / "visual_data"),
+            "--gt",
+            str(d / "gt"),
+            "--meta",
+            str(d / "meta.csv"),
+            "--out",
+            str(out),
+            "--jobs",
+            "1",
+            *extra,
+        ],
+    )
     eval_pm.main()
     return json.loads((out / "results.json").read_text())
 
@@ -181,8 +212,11 @@ def test_eval_pm_external_reader(fake_pm, tmp_path, monkeypatch):
 
 def _kres(path, vals):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(dict(results=[dict(id=i, type=t, kaggle_lin=v, kaggle_fill_lin=v * 1.1)
-                                             for (i, t), v in vals.items()])))
+    path.write_text(
+        json.dumps(
+            dict(results=[dict(id=i, type=t, kaggle_lin=v, kaggle_fill_lin=v * 1.1) for (i, t), v in vals.items()])
+        )
+    )
 
 
 def test_kaggle_compare_and_leaderboard(tmp_path, fake_pm, monkeypatch):
@@ -199,6 +233,7 @@ def test_kaggle_compare_and_leaderboard(tmp_path, fake_pm, monkeypatch):
     for tag, vals in (("dev2-base", base), ("dev-new", new)):
         _kres(work / tag / "k" / "results.json", vals)
     import shutil
+
     pmres = next(fake_pm.parent.glob("**/base/results.json"), None)
     if pmres is not None:
         for tag in ("dev2-base", "dev-new"):
@@ -207,19 +242,26 @@ def test_kaggle_compare_and_leaderboard(tmp_path, fake_pm, monkeypatch):
     md = LB.table(work, ["dev2-base", "dev-new"], "dev2-base", {"dev-new": "doubled"})
     assert "**dev2-base**" in md and "doubled" in md and md.index("dev-new") < md.index("**dev2-base**")
     # main with collect() replaced (it lists the repository's artifacts with gh)
-    monkeypatch.setattr(LB, "collect", lambda w: [t for t in ("dev2-base", "dev-new")
-                                                   if shutil.copytree(work / t, w / t, dirs_exist_ok=True)])
+    monkeypatch.setattr(
+        LB,
+        "collect",
+        lambda w: [t for t in ("dev2-base", "dev-new") if shutil.copytree(work / t, w / t, dirs_exist_ok=True)],
+    )
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["leaderboard.py", "--out", str(tmp_path / "lb.md"), "--tags", "dev-new,dev2-base"])
+    monkeypatch.setattr(
+        sys, "argv", ["leaderboard.py", "--out", str(tmp_path / "lb.md"), "--tags", "dev-new,dev2-base"]
+    )
     LB.main()
     assert "dev-new" in (tmp_path / "lb.md").read_text()
 
 
 def test_leaderboard_collect(monkeypatch, tmp_path):
-    arts = [dict(name="kfull-dev-a-merged", created_at="2026-11-01", workflow_run=dict(id=1)),
-            dict(name="kfull-dev-a-merged", created_at="2026-11-02", workflow_run=dict(id=2)),
-            dict(name="podeval-dev-a-123-0", created_at="2026-11-02", workflow_run=dict(id=3)),
-            dict(name="other", created_at="2026-11-02", workflow_run=dict(id=4))]
+    arts = [
+        dict(name="kfull-dev-a-merged", created_at="2026-11-01", workflow_run=dict(id=1)),
+        dict(name="kfull-dev-a-merged", created_at="2026-11-02", workflow_run=dict(id=2)),
+        dict(name="podeval-dev-a-123-0", created_at="2026-11-02", workflow_run=dict(id=3)),
+        dict(name="other", created_at="2026-11-02", workflow_run=dict(id=4)),
+    ]
     got = []
     monkeypatch.setattr(LB, "_artifacts", lambda: arts)
     monkeypatch.setattr(LB, "_download", lambda a, d: got.append((a["workflow_run"]["id"], d.name)))
@@ -234,6 +276,7 @@ def test_pm_fetch_selection(tmp_path, monkeypatch, fake_pm):
     """fetch.py against a local zip in the database's layout: every selection option."""
     import shutil
     import zipfile
+
     fetch = _load("pm_fetch", ROOT / "benchmarks" / "pmcardio" / "fetch.py")
     zpath = tmp_path / "db.zip"
     with zipfile.ZipFile(zpath, "w") as z:
@@ -250,7 +293,9 @@ def test_pm_fetch_selection(tmp_path, monkeypatch, fake_pm):
         monkeypatch.setattr(sys, "argv", ["fetch.py", "--out", str(out), "--threads", "2", *args])
         fetch.main()
         import pandas as pd
+
         return out, list(pd.read_csv(out / "sel.csv")["path"])
+
     out, sel = run()
     assert len(sel) == 4 and all((out / "visual_data" / p).exists() for p in sel)
     assert len(run("--per-scenario", "1")[1]) == 2
@@ -268,14 +313,24 @@ def test_selector_fit(tmp_path, monkeypatch, capsys):
     rng = np.random.default_rng(0)
     lines = []
     for i in range(60):
-        good = rng.random() < 0.5                         # the network reading is better when its score is
+        good = rng.random() < 0.5  # the network reading is better when its score is
         fc = dict(score=0.5, quality=0.6)
         fn = dict(score=0.5 + (0.2 if good else -0.2) + rng.normal(0, 0.02), quality=0.6)
-        lines.append(json.dumps(dict(features_classical=fc, features_network=fn, layout_classical="3x4+1",
-                                     layout_network="3x4+1" if i % 3 else "6x2", snr_classical=10.0,
-                                     snr_network=12.0 if good else 7.0, chosen="classical",
-                                     degradation=f"blur{i % 3}")))
-    lines.append(json.dumps(dict(features_classical=None, features_network={})))    # skipped
+        lines.append(
+            json.dumps(
+                dict(
+                    features_classical=fc,
+                    features_network=fn,
+                    layout_classical="3x4+1",
+                    layout_network="3x4+1" if i % 3 else "6x2",
+                    snr_classical=10.0,
+                    snr_network=12.0 if good else 7.0,
+                    chosen="classical",
+                    degradation=f"blur{i % 3}",
+                )
+            )
+        )
+    lines.append(json.dumps(dict(features_classical=None, features_network={})))  # skipped
     (tmp_path / "rows.jsonl").write_text("\n".join(lines))
     monkeypatch.setattr(sys, "argv", ["fit.py", str(tmp_path / "rows.jsonl"), "--out", str(tmp_path / "sel.json")])
     fit.main()
@@ -291,36 +346,83 @@ def test_score_and_decompose_probe_mains(tmp_path, monkeypatch, capsys):
     sys.path.insert(0, str(ROOT / "benchmarks" / "topsol"))
     import decompose_probe as DP
     import score_probe as SP
+
     probe = tmp_path / "probe"
     (probe / "gt").mkdir(parents=True)
     (probe / "test").mkdir()
     from ecgdig.synth import render
+
     pred = tmp_path / "pred"
     pred.mkdir()
     for k in range(2):
         rng = np.random.default_rng(40 + k)
         sig = synth_signals(rng)
         img, _, meta = render(sig, rng, ppmm=6.0, degrade="none")
-        segs = [dict(lead=s["lead"], rhythm=s["i1"] - s["i0"] > 3000, t0=s["i0"] / 500, t1=s["i1"] / 500)
-                for s in meta["segments"]]
+        segs = [
+            dict(lead=s["lead"], rhythm=s["i1"] - s["i0"] > 3000, t0=s["i0"] / 500, t1=s["i1"] / 500)
+            for s in meta["segments"]
+        ]
         key = f"K{k}_00{k}"
         np.savez(probe / "gt" / f"{key}.npz", signals=sig, segments=json.dumps(segs))
         cv2.imwrite(str(probe / "test" / f"{key}.png"), img)
         np.savez(pred / f"{key}.npz", leads=np.array(LEADS), signals=np.roll(sig, 3, 1) + 0.01)
-    monkeypatch.setattr(sys, "argv", ["score_probe.py", "--probe", str(probe), "--npz", str(pred),
-                                      "--out", str(tmp_path / "s.json"), "--variants", "K0,K1"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "score_probe.py",
+            "--probe",
+            str(probe),
+            "--npz",
+            str(pred),
+            "--out",
+            str(tmp_path / "s.json"),
+            "--variants",
+            "K0,K1",
+        ],
+    )
     SP.main()
     s = json.loads((tmp_path / "s.json").read_text())["summary"]
     assert s["K0"]["read"] == 1 and s["K0"]["snr"] > 15
-    monkeypatch.setattr(sys, "argv", ["score_probe.py", "--probe", str(probe), "--ecgdig", "--jobs", "1",
-                                      "--config", "synth=false", "--config", "pen=calibrate",
-                                      "--out", str(tmp_path / "e.json"), "--save-pred", str(tmp_path / "sp")])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "score_probe.py",
+            "--probe",
+            str(probe),
+            "--ecgdig",
+            "--jobs",
+            "1",
+            "--config",
+            "synth=false",
+            "--config",
+            "pen=calibrate",
+            "--out",
+            str(tmp_path / "e.json"),
+            "--save-pred",
+            str(tmp_path / "sp"),
+        ],
+    )
     SP.main()
     e = json.loads((tmp_path / "e.json").read_text())["summary"]
     assert e["K1"]["read"] == 1 and len(list((tmp_path / "sp").glob("*.npz"))) == 2
     assert SP._read_ecgdig(("/nonexistent.png", {})) is None
-    monkeypatch.setattr(sys, "argv", ["decompose_probe.py", "--probe", str(probe), "--pred", str(pred),
-                                      "--out", str(tmp_path / "d.json"), "--variants", "K0"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "decompose_probe.py",
+            "--probe",
+            str(probe),
+            "--pred",
+            str(pred),
+            "--out",
+            str(tmp_path / "d.json"),
+            "--variants",
+            "K0",
+        ],
+    )
     DP.main()
     d = json.loads((tmp_path / "d.json").read_text())["summary"]
     assert set(d) >= {"ceil10", "ceil20"}
