@@ -77,6 +77,7 @@ def test_gallery_end_to_end(tmp_path):
     ext = tmp_path / "ext"
     ext.mkdir()
     np.savez(ext / "0000.npz", signals=_sig(5, closed=False).astype(np.float32), layout=np.array("standard_3x4"))
+    np.savez(ext / "0001.npz", signals=np.zeros((12, 5000), np.float32))  # a notebook's fallback: counts as not read
     out = tmp_path / "out"
     subprocess.run(
         [

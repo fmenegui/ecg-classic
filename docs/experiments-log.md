@@ -843,3 +843,24 @@ No pod, no GPU, no money: everything ran on this machine (2 vCPU) and on the fre
 - **Volume `ecgdig-data`** (EUR-IS-1, 60 GB, id 385haxhiul; rowheavy3d checkpoint and the first PM
   copy) deleted with the owner's ok (RunPod MCP, status 204). `ecgdig-data2` and `ecgdig-data3`
   remain. Balance after: 2.83 USD.
+- **LITFL gallery of six digitizers** (owner's request; `benchmarks/litfl/gallery.py`, output in
+  `docs/litfl-gallery/`). The same checks for every method on the 102 pages:
+
+  | Method | Read | Layout right | All structure right | Coverage (median) | Einthoven / Goldberger (median, n) |
+  |---|---|---|---|---|---|
+  | ecgdig classical (local, commit 1361c96) | 102 of 102 | 94.1% | 90.2% | 99.3% | 0.449 / 0.652 (101) |
+  | ecgdig hybrid (46154026278, registration off) | 102 of 102 | 92.2% | 88.2% | 98.9% | 0.286 / 0.483 (101 / 100) |
+  | Open-ECG-Digitizer (46146712847) | 102 of 102 | 65.7% | not reported | 83.8% | 0.557 / 0.601 (73 / 67) |
+  | Kaggle 2nd place | 2 of 102 (0051, 0059) | not reported | not reported | 0% | 2.04 / 1.59 (2) |
+  | Kaggle 3rd place | 2 of 102 (the same two) | not reported | not reported | 0% | 1.48 / 1.88 (2) |
+  | CinC 2024 winner, ECG-Digitiser (46154542457) | 79 of 102 | not reported | not reported | 83.3% | 1.74 / 1.74 (26 / 66) |
+
+  Closure is measured on ecgdig's readings before its fusion and on the others' outputs.
+
+| Run | What | Result | Cost |
+|---|---|---|---|
+| 46252911206 | env-check before the two LITFL runs | Kaggle OK, balance 2.83 USD; **FAIL** tests (the suite now needs its dev extras and the `xdist_group` marker: env-check installs `.[dev]` and runs `-m "not slow"`, marker declared); **FAIL** the 2-vCPU pod on ecgdig-data3 never answered (25 min, terminated), as since Nov 27: the runs below used the volume-free path | ~0.03 USD |
+| local | ecgdig classical on LITFL (default Config, registration off), 2 jobs on 2 vCPU | 102 of 102: layout 94.1%, all structure 90.2%, Einthoven 0.449, 8.8 s per page | free |
+| 46255138562 | Kaggle 2nd place on LITFL (`TS_LITFL=1`) | RTX 4000 Ada 0.28 USD/h, ~0.18 h: **0 of 102**, our bug: the notebook reads the ids as integers, so 0000 became 0 and no image was found; keys 9NNNN now (`prepare.py --litfl-numeric`, tested) | ~0.05 USD |
+| 46256126342 | Kaggle 2nd place on LITFL, again | RTX 3090 0.5 USD/h, ~0.12 h: ran; stage 0 (keypoints + homography onto the Kaggle sheet) failed on 100 of 102 pages; read 0051 and 0059 | ~0.06 USD |
+| 46256776287 | Kaggle 3rd place (`hirotetsu/physionet-submission-3rd-place`) on LITFL | RTX 3090 0.5 USD/h, ~0.56 h (1,016 s of solution): stage 0 failed on 100 of 102; it writes a flat zero series for those (counted as not read); read 0051 and 0059 | ~0.28 USD |

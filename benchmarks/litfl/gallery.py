@@ -5,7 +5,8 @@ method: for ecgdig the rectified page with the extracted trace drawn on top, for
 their 12 output signals redrawn as a 3x4 + II printout (they give no page coordinates). The same
 checks are computed for every method from its output:
 
-- read: the method returned a signal for the page;
+- read: the method returned a signal for the page (a flat series, the Kaggle notebooks' fallback for
+  a page they failed on, counts as not read);
 - coverage: fraction of the printed stretch of each lead (from the reference layout) that has a
   value, averaged over the leads;
 - closure: |I - II + III| and |aVR + aVL + aVF| relative to the trio's amplitude
@@ -229,6 +230,11 @@ def closure(ps):
     return cl.get("limb"), cl.get("goldberger")
 
 
+def _unread_cov(entry):
+    """A page not read has coverage 0, where the reference layout says what was printed."""
+    return 0.0 if expected_fraction(entry.get("layout")) is not None else None
+
+
 def _f(x):
     return None if x is None or not np.isfinite(x) else round(float(x), 3)
 
@@ -329,7 +335,7 @@ def load_ecgdig(run_dir, ref, key, out_img):
             )
         else:
             save_png8(render_signals(None, "not read"), out_img / key / f"{pid}.png")
-            it.update(cov=0.0, checks={}, img=f"{pid}.png")
+            it.update(cov=_unread_cov(entry), checks={}, img=f"{pid}.png")
         items[pid] = it
     return items
 
@@ -343,7 +349,8 @@ def load_npz(d, ref, key, out_img, layout_map=None):
         if f.exists():
             z = np.load(f, allow_pickle=False)
             sig = np.asarray(z["signals"], float)
-            if not np.isfinite(sig).any():
+            # nothing read, or the notebook's fallback for a page it failed on: a flat (all-zero) series
+            if not np.isfinite(sig).any() or np.nanstd(sig) < 1e-6:
                 sig = None
             if "layout" in z.files:
                 lay = str(z["layout"])
@@ -358,7 +365,7 @@ def load_npz(d, ref, key, out_img, layout_map=None):
                 if entry.get("layout"):
                     it["checks"]["layout"] = fam == entry["layout"]
         else:
-            it.update(cov=0.0)
+            it.update(cov=_unread_cov(entry))
             if layout_map is not None and entry.get("layout"):
                 it["checks"]["layout"] = False
         save_png8(render_signals(sig, "not read"), out_img / key / f"{pid}.png")

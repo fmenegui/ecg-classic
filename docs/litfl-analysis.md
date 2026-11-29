@@ -1,5 +1,7 @@
 # LITFL: what goes wrong, page by page (Nov 28, 2026)
 
+Every page as read by six digitizers, with the same checks: [`litfl-gallery/`](litfl-gallery/index.html) (Nov 29).
+
 LITFL is 102 real ECG pages (scans and photos from the LITFL library) with a hand-reviewed
 reference of the page structure (layout, rhythm strips, speed, gain) but **no signal truth**. The
 benchmark (`benchmarks/litfl/run.py`) checks the structure against the reference and, since Nov 28,

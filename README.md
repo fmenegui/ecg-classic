@@ -40,6 +40,7 @@ cannot be compared with the leaders' private score.
 | [`docs/roadmap.md`](docs/roadmap.md) | what comes next |
 | [`docs/kaggle-insights.md`](docs/kaggle-insights.md) | all 21 Kaggle write-ups read, and what each means for ecgdig |
 | [`docs/litfl-analysis.md`](docs/litfl-analysis.md) | LITFL page by page: cross-lead checks, the row-registration finding, other digitizers |
+| [`docs/litfl-gallery/`](docs/litfl-gallery/index.html) | the 102 LITFL pages as read by six digitizers (ecgdig classical and hybrid, Open-ECG-Digitizer, Kaggle 2nd and 3rd place, the CinC 2024 winner); open `index.html` or `index.pt.html` from disk |
 | [`docs/lessons.md`](docs/lessons.md) | what worked, what did not, mistakes not to repeat |
 | [`docs/infrastructure.md`](docs/infrastructure.md) | GitHub Actions + RunPod: architecture, rebuild from zero, recipes, costs |
 | [`docs/runpod-troubleshooting.md`](docs/runpod-troubleshooting.md) | every RunPod problem met, how to recognise it, what it cost, the safeguard |
