@@ -135,7 +135,7 @@ def test_compare_rule():
     a = np.zeros((2, 100), np.float32)
     b = a.copy()
     b[0, :3] = 0.5
-    with pytest.raises(AssertionError, match="3.00% of the samples"):
+    with pytest.raises(AssertionError, match="1.50% of the samples"):
         _compare("syn_3x4p1_none", a, b)
     _compare("litfl_0081", a, b)  # 1.5% <= 5%
     b[1, :] = np.nan
