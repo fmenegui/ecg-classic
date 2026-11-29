@@ -1,7 +1,11 @@
 """Golden outputs: the reader's signals on fixed pages must not change (tests/golden/cases.py).
 
-A speed-up or clean-up that is meant to keep the results is checked here. By default the signals
-must agree to within 1e-3 mV everywhere (other CPUs and library builds round differently); with
+A speed-up or clean-up that is meant to keep the results is checked here. The stored outputs belong
+to one environment, the library versions of requirements/golden.txt (recorded in
+tests/golden/env.json): another OpenCV or numpy release can move the signals by millivolts, so in
+any other environment the comparisons are skipped, with the differing versions as the reason, and
+with ECGDIG_GOLDEN_REQUIRE_ENV=1 (CI) such an environment is a failure. In the golden environment
+the signals must agree to within 1e-3 mV (other CPUs pick other SIMD kernels); with
 ECGDIG_GOLDEN_EXACT=1 the md5 of the signals rounded to 1e-6 must match (same machine).
 Cases with the trained networks run only where those files exist (ECGDIG_GOLDEN_MODELS)."""
 
@@ -16,6 +20,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import cases  # noqa: E402
 
 EXACT = os.environ.get("ECGDIG_GOLDEN_EXACT", "") == "1"
+REQUIRE_ENV = os.environ.get("ECGDIG_GOLDEN_REQUIRE_ENV", "") == "1"
 # memory-heavy (trainings, the 100 MB networks): with pytest-xdist run them on one worker
 # (`-n 2 --dist loadgroup`), or two of them side by side exhaust a 7 GB machine
 pytestmark = pytest.mark.xdist_group("heavy")
@@ -32,6 +37,32 @@ def tiny(tmp_path_factory):
     return d
 
 
+def _golden_env():
+    diff = cases.env_differences()
+    if not diff:
+        return
+    why = "not the golden environment (requirements/golden.txt): " + ", ".join(
+        f"{d} {cur} (golden {rec})" for d, rec, cur in diff
+    )
+    if REQUIRE_ENV:
+        pytest.fail(why)
+    pytest.skip(why)
+
+
+def test_golden_env_matches_constraints():
+    """tests/golden/env.json and requirements/golden.txt name the same versions."""
+    pins = {}
+    with open(os.path.join(os.path.dirname(__file__), os.pardir, "requirements", "golden.txt")) as f:
+        for line in f:
+            line = line.split("#")[0].strip()
+            if line:
+                k, v = line.split("==")
+                pins[k.strip().lower()] = v.strip()
+    rec = cases.env_recorded()
+    assert set(pins) == set(rec) == set(cases.ENV_MODULES.values())
+    assert {k: cases._norm(v) for k, v in pins.items()} == {k: cases._norm(v) for k, v in rec.items()}
+
+
 @pytest.mark.parametrize("name,spec,kw,needs", cases.CASES, ids=[c[0] for c in cases.CASES])
 def test_golden(name, spec, kw, needs, request):
     if needs == "local" and not cases.local_available():
@@ -39,6 +70,7 @@ def test_golden(name, spec, kw, needs, request):
     # a missing stored output is an error, not a skip: until Nov 29 .gitignore (*.npz) kept them
     # out of the repository and CI skipped every golden case without anyone noticing
     assert os.path.isfile(cases.path(name)), f"no stored output for {name} (tests/golden/make_golden.py)"
+    _golden_env()
     tiny_dir = request.getfixturevalue("tiny") if needs == "tiny" else ""
     g = np.load(cases.path(name))
     r = cases.run(name, spec, kw, tiny_dir)
@@ -80,6 +112,7 @@ def test_golden_threads(name, spec, kw, needs, request):
     if needs == "local" and not cases.local_available():
         pytest.skip("trained networks not on this machine")
     assert os.path.isfile(cases.path(name)), f"no stored output for {name}"
+    _golden_env()
     tiny_dir = request.getfixturevalue("tiny") if needs == "tiny" else ""
     g = np.load(cases.path(name))
     r = cases.run(name, spec, dict(kw, threads=3), tiny_dir)

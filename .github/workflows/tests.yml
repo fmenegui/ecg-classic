@@ -1,6 +1,10 @@
 # Lint, then the unit, functional and golden-output tests plus the infrastructure rules on every
-# push (free runners): Python 3.10 and 3.12, with the line coverage in the job summary and a floor
-# that fails the build; the training scripts in their own job (torch CPU).
+# push (free runners), with the line coverage in the job summary and a floor that fails the build:
+#  - Python 3.13 in the golden environment (requirements/golden.txt: the library versions the
+#    golden outputs belong to); a different environment fails the golden tests;
+#  - Python 3.10 with the newest release of every dependency (the golden comparisons skip there,
+#    naming the versions that differ): catches an incompatible release early.
+# The training scripts run in their own job (torch CPU).
 name: Tests
 on:
   push:
@@ -28,7 +32,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.10', '3.12']
+        include:
+          - python: '3.13'
+            constraints: requirements/golden.txt
+            require_env: '1'
+          - python: '3.10'
+            constraints: ''
+            require_env: ''
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,8 +47,13 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-      - run: python -m pip install -q -e ".[hybrid,bench,dev]"
-      - run: python -m pytest -q tests --cov --cov-report=term --cov-report=markdown:cov.md --cov-fail-under=72
+      - run: python -m pip install -q -e ".[hybrid,bench,dev]" ${{ matrix.constraints && format('-c {0}', matrix.constraints) || '' }}
+      - name: Library versions
+        run: |
+          python -m pip freeze | grep -iE "^(numpy|scipy|opencv|scikit-image|pillow|onnxruntime)[=-]" | tee -a "$GITHUB_STEP_SUMMARY"
+      - env:
+          ECGDIG_GOLDEN_REQUIRE_ENV: ${{ matrix.require_env }}
+        run: python -m pytest -q -rs tests --cov --cov-report=term --cov-report=markdown:cov.md --cov-fail-under=72
       - if: always()
         run: test -f cov.md && cat cov.md >> "$GITHUB_STEP_SUMMARY" || true
   training-scripts:

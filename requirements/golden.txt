@@ -1,0 +1,14 @@
+# The golden environment: the exact versions of the libraries that the reading depends on
+# numerically. tests/golden/*.npz were made with them (tests/golden/env.json records the same
+# versions; tests/test_golden.py checks that the two agree). A minor release of one of them can move
+# the signals: OpenCV 5.0 -> 5.1 moves them by up to 2.3 mV on the golden pages (Nov 29).
+# Used as pip constraints by CI and `make install-golden`:
+#   pip install -e ".[hybrid,bench,dev]" -c requirements/golden.txt
+# Changing a version here means regenerating the golden outputs (tests/golden/make_golden.py) in
+# that environment, in the same commit, and saying so.
+numpy==2.5.3
+scipy==1.18.1
+opencv-python-headless==5.0.0.93
+scikit-image==0.26.0
+pillow==12.3.0
+onnxruntime==1.29.0

@@ -18,7 +18,24 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--local", action="store_true", help="also the cases with the trained networks")
     ap.add_argument("--only", default="", help="comma-separated case names")
+    ap.add_argument(
+        "--new-env", action="store_true", help="the library versions changed on purpose: record this environment"
+    )
     a = ap.parse_args()
+    diff = cases.env_differences() if os.path.isfile(cases.ENV_FILE) else [("(none recorded)", None, None)]
+    if diff and not a.new_env:
+        sys.exit(
+            "this is not the golden environment (requirements/golden.txt): "
+            + ", ".join(f"{d} {cur} (golden {rec})" for d, rec, cur in diff)
+            + "\ninstall it with `pip install -c requirements/golden.txt ...`, or pass --new-env after updating "
+            "requirements/golden.txt, and regenerate every case"
+        )
+    if a.new_env:
+        import json
+
+        with open(cases.ENV_FILE, "w") as f:
+            json.dump(cases.env_versions(), f, indent=1, sort_keys=True)
+            f.write("\n")
     only = set(filter(None, a.only.split(",")))
     tiny = tempfile.mkdtemp()
     tinymodels.build(tiny)

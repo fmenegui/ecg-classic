@@ -120,3 +120,49 @@ def path(name):
 
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+
+
+# --- the golden environment ------------------------------------------------------------------
+# The stored outputs are defined for one set of library versions (requirements/golden.txt):
+# another OpenCV or numpy release rounds differently and can change a fragile choice.
+ENV_FILE = os.path.join(HERE, "env.json")
+ENV_MODULES = {  # module -> distribution name in requirements/golden.txt
+    "numpy": "numpy",
+    "scipy": "scipy",
+    "cv2": "opencv-python-headless",
+    "skimage": "scikit-image",
+    "PIL": "pillow",
+    "onnxruntime": "onnxruntime",
+}
+
+
+def env_versions():
+    """{distribution: version} of the libraries the reading depends on, as imported now."""
+    import importlib
+
+    out = {}
+    for mod, dist in ENV_MODULES.items():
+        try:
+            v = importlib.import_module(mod).__version__
+        except ImportError:
+            v = None
+        out[dist] = v.split("+")[0] if v else None
+    return out
+
+
+def env_recorded():
+    import json
+
+    with open(ENV_FILE) as f:
+        return json.load(f)
+
+
+def env_differences():
+    """[(distribution, recorded, current)] where this environment is not the golden one."""
+    rec, cur = env_recorded(), env_versions()
+    return [(k, rec.get(k), cur.get(k)) for k in sorted(set(rec) | set(cur)) if _norm(rec.get(k)) != _norm(cur.get(k))]
+
+
+def _norm(v):
+    # opencv-python-headless 5.0.0.93 reports cv2.__version__ 5.0.0
+    return ".".join(v.split(".")[:3]) if v else v

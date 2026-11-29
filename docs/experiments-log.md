@@ -809,3 +809,15 @@ No pod, no GPU, no money: everything ran on this machine (2 vCPU) and on the fre
   pre-commit, CI with a lint job and the suite on Python 3.10 and 3.12 with a coverage floor,
   packaging extras and `ecgdig.__version__` (0.2.0), Makefile, `CONTRIBUTING.md`, `CHANGELOG.md`, PR
   template.
+- **Golden environment** (found by the first CI run with the golden files): the runners install the
+  newest releases (OpenCV 5.1.0, numpy 2.5.5, Pillow 13.0, onnxruntime 1.32) and 25 golden cases
+  failed; reproduced here in a clean environment with the same versions, and OpenCV 5.0 → 5.1 alone
+  explains it (with 5.0 the cases pass): up to 0.05 mV on clean synthetic pages, 2.3 mV on a 12x1
+  page, a different NaN mask on LITFL 0081. The golden outputs now belong to the versions in
+  `requirements/golden.txt` (recorded in `tests/golden/env.json`); CI tests in that environment
+  (Python 3.13) and, separately, on Python 3.10 with the newest releases, where the golden
+  comparisons skip with the versions as the reason. Consequence for the benchmarks: the evaluation
+  workflows also install the newest releases, so two runs started on different days can differ by
+  a library release, not only by the change under test; pinning them with the same file is the
+  proposed next step (not done: `.github/workflows/` evaluation changes follow
+  `docs/infrastructure.md`).

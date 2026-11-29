@@ -132,7 +132,7 @@ See [`solution-writeup/hybrid.md`](solution-writeup/hybrid.md).
 ## Benchmarks, tests and development
 
 ```bash
-pip install -e ".[hybrid,bench,dev]"      # + ".[train]" (torch) for the training scripts; then: pre-commit install
+make install-golden                       # pip install -e ".[hybrid,bench,dev]" -c requirements/golden.txt; + ".[train]" for torch
 make lint                                 # ruff lint + format check (also a pre-commit hook and a CI job)
 make test-fast                            # everything but the slow sweeps and trainings (~8 min on 2 vCPU)
 make test                                 # the whole suite: 275 tests (~25 min on 2 vCPU)
@@ -154,9 +154,12 @@ kernel end to end on fake databases; the per-call caches (`tests/test_scope.py`,
 of 23 fixed cases (synthetic layouts and degradations, upside-down, restoration, LITFL, tiny
 networks, and the trained default networks where `ECGDIG_GOLDEN_MODELS` has them), also read with
 `threads=3`: a speed-up or clean-up must keep them (CI: within 1e-3 mV; `make golden-exact`: md5).
+They belong to the library versions of `requirements/golden.txt` (OpenCV 5.0 → 5.1 alone moves them
+by up to 2.3 mV); in another environment they skip and say which versions differ.
 Only a deliberate change of the reading regenerates them (`python tests/golden/make_golden.py
---local`), said in the commit. CI (`.github/workflows/tests.yml`): lint, the suite on Python 3.10
-and 3.12 with a coverage floor, and the training scripts with torch CPU. How to contribute:
+--local`), said in the commit. CI (`.github/workflows/tests.yml`): lint, the suite on Python 3.13 in
+the golden environment and on Python 3.10 with the newest dependencies, with a coverage floor, and
+the training scripts with torch CPU. How to contribute:
 [`CONTRIBUTING.md`](CONTRIBUTING.md); release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
 - [`benchmarks/pmcardio/`](benchmarks/pmcardio/): PM-ECG-ID, locally on a sample or the whole database on GitHub Actions, with ablation switches.

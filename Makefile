@@ -1,11 +1,14 @@
 # Everyday commands. The same checks run in CI (.github/workflows/tests.yml).
 PY ?= python
 
-.PHONY: install lint format test test-fast golden golden-exact coverage clean
+.PHONY: install install-golden lint format test test-fast golden golden-exact coverage clean
 
 install:            ## editable install with every optional part used by the tests
 	$(PY) -m pip install -e ".[hybrid,bench,dev]"
 	pre-commit install || true
+
+install-golden:     ## the same, in the golden environment (the library versions the golden outputs belong to)
+	$(PY) -m pip install -e ".[hybrid,bench,dev]" -c requirements/golden.txt
 
 lint:               ## ruff lint + format check
 	ruff check .
@@ -21,7 +24,7 @@ test-fast:          ## everything but the slow readers and trainings (~8 min on 
 test:               ## the whole suite (~25 min on 2 vCPU)
 	$(PY) -m pytest -q
 
-golden:             ## golden outputs within 1e-3 mV (any machine)
+golden:             ## golden outputs within 1e-3 mV (golden environment; skipped elsewhere, with the reason)
 	$(PY) -m pytest -q tests/test_golden.py
 
 golden-exact:       ## golden outputs md5-exact (the check for speed-ups and clean-ups)

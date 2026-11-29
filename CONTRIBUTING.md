@@ -7,7 +7,8 @@ because breaking it once cost a result, money or a secret; `CLAUDE.md` holds the
 ## Set up
 
 ```bash
-python -m pip install -e ".[hybrid,bench,dev]"   # + ".[train]" (torch) for the training scripts
+python -m pip install -e ".[hybrid,bench,dev]" -c requirements/golden.txt   # make install-golden
+                                                 # + ".[train]" (torch) for the training scripts
 pre-commit install                               # ruff lint + format, YAML/TOML checks, infra rules
 make lint test-fast                              # ~8 min on 2 vCPU
 ```
@@ -28,11 +29,16 @@ at it (`docs/infrastructure.md` says where the runs that made them keep their ar
 ## Tests
 
 - `make test-fast` skips the tests marked `slow` (the functional sweep over ~70 pages and the
-  training scripts); CI runs everything on Python 3.10 and 3.12 with a coverage floor.
-- **Golden outputs** (`tests/golden/`): the signals of 23 fixed cases. They must stay the same:
-  within 1e-3 mV on any machine, md5-exact on the same machine (`make golden-exact`). Regenerate
-  them (`python tests/golden/make_golden.py --local`) only for a deliberate change of the reading,
-  and say so in the commit.
+  training scripts). CI runs everything on Python 3.13 in the golden environment and on Python
+  3.10 with the newest releases of every dependency, both with a coverage floor.
+- **Golden outputs** (`tests/golden/`): the signals of 23 fixed cases, for one set of library
+  versions (`requirements/golden.txt`, recorded in `tests/golden/env.json`): OpenCV 5.0 → 5.1 alone
+  moves them by up to 2.3 mV. In that environment they must stay the same: within 1e-3 mV on any
+  CPU, md5-exact on the same machine (`make golden-exact`); elsewhere the golden tests skip and
+  name the differing versions (CI sets `ECGDIG_GOLDEN_REQUIRE_ENV=1`, which turns that into a
+  failure). Regenerate them (`python tests/golden/make_golden.py --local`) only for a deliberate
+  change of the reading, and say so in the commit; to move to new library versions, update
+  `requirements/golden.txt`, install it, run `make_golden.py --local --new-env` and say so too.
 - The optional networks run in tests as tiny ONNX models built by `tests/tinymodels.py` (no
   weights in the repository) or as oracle predictors (`test_digitize_functional.py`).
 - A new stage, adapter, converter or copy of a list gets a test; an optimised function keeps a
