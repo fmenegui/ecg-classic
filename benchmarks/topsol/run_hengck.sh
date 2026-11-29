@@ -5,6 +5,8 @@
 # weights) and the evaluation data are downloaded on the pod. Writes only pm_results.json,
 # kaggle_results.json and their reports to $OUT_DIR.
 #   TS_PM=1 / TS_KAGGLE=1   which sets (both by default)
+#   TS_LITFL=1              also the 102 public LITFL pages (no truth): their readings are packed
+#                           in $OUT_DIR/litfl_<tag>_npz.tgz (public pages only, no Kaggle data)
 #   TS_LIMIT=N              at most N images per set (smoke test)
 #   TS_PM_FORMATS, TS_PM_PER PM-ECG-ID selection (see the fetch line)
 set -u
@@ -55,6 +57,7 @@ if [ "${TS_PROBE:-0}" = "1" ]; then
     python benchmarks/topsol/probe_eik.py --eik /root/eik --records /root/probe/.records --out /root/probe --n "${TS_PROBE_N:-20}" | tail -3
   PREP="$PREP --probe-dir /root/probe"
 fi
+if [ "${TS_LITFL:-0}" = "1" ]; then PREP="$PREP --litfl-dir benchmarks/litfl/images"; fi   # LITFL: no truth, signals kept
 python benchmarks/topsol/prepare.py --out "$W/data" $PREP
 t0=$(date +%s)
 ( cd "$W/work" && TS_DATA="$W/data" TS_INPUT="$W/input" TS_WORK="$W/work" python "$W/run.py" > "$W/solution.log" 2>&1 )
@@ -64,6 +67,11 @@ tr '\r' '\n' < "$W/solution.log" | grep -vE "^\s+(\[GPU[0-9]\])?\s*[0-9]+(/[0-9]
 DIG=$(find "$W/work" -maxdepth 3 -type d -name digitalised | head -1)
 echo "solution ran in $(( $(date +%s) - t0 )) s on $(ls "$DIG" 2>/dev/null | wc -l) images (${DIG:-no output})"
 python benchmarks/topsol/to_npz.py "${DIG:-$W/work/outputs/digitalised}" "$W/data/test.csv" "$W/ext"
+if [ "${TS_LITFL:-0}" = "1" ]; then   # public LITFL pages only (4-digit keys): the readings leave the pod
+  mkdir -p "$W/litfl"; for f in "$W"/ext/[0-9][0-9][0-9][0-9].npz; do [ -e "$f" ] && cp "$f" "$W/litfl/"; done
+  TAG=$(echo "$SOL" | sed 's#.*/##; s/[^A-Za-z0-9]/_/g')
+  tar czf "$OUT_DIR/litfl_${TAG}_npz.tgz" -C "$W/litfl" . && echo "LITFL readings: $(ls "$W/litfl" | wc -l) of 102 pages"
+fi
 
 # nproc shows the host's cores (128 on some pods), not the pod's share: 128 evaluator processes
 # with OpenBLAS threads each hit the thread limit and crashed the Kaggle scoring (Nov 20, 44801832861)
