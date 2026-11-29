@@ -407,7 +407,8 @@ def summarize(items, structure):
 CSS = """
 :root{--bg:#f4f6f7;--surface:#fff;--fg:#17212b;--muted:#56636f;--line:#d3dade;--acc:#1f5fae;--ok:#0e8466;--ok-soft:#dcf2ea;--bad:#b8323a;--bad-soft:#fbe6e7;
 --f-display:"Archivo","Helvetica Neue",Arial,sans-serif;--f-body:"IBM Plex Sans","Segoe UI",Roboto,Arial,sans-serif;--f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
-@media (prefers-color-scheme:dark){:root{--bg:#11161b;--surface:#182028;--fg:#e4e9ee;--muted:#9aa7b3;--line:#2f3a45;--acc:#86aef0;--ok:#4fd1a8;--ok-soft:#16302a;--bad:#f08a90;--bad-soft:#3a1f22;color-scheme:dark}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#11161b;--surface:#182028;--fg:#e4e9ee;--muted:#9aa7b3;--line:#2f3a45;--acc:#86aef0;--ok:#4fd1a8;--ok-soft:#16302a;--bad:#f08a90;--bad-soft:#3a1f22;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#11161b;--surface:#182028;--fg:#e4e9ee;--muted:#9aa7b3;--line:#2f3a45;--acc:#86aef0;--ok:#4fd1a8;--ok-soft:#16302a;--bad:#f08a90;--bad-soft:#3a1f22;color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 var(--f-body)}
 .wrap{max-width:1240px;margin:0 auto;padding:32px max(16px,env(safe-area-inset-left,0px)) 72px;display:grid;gap:22px}
 h1{font-family:var(--f-display);font-size:clamp(1.7rem,4vw,2.5rem);font-weight:800;letter-spacing:-.02em;margin:0;line-height:1.15;text-wrap:balance}
@@ -495,6 +496,7 @@ document.querySelector('.bar').addEventListener('click',e=>{const b=e.target.clo
 const dlg=document.getElementById('zoom');
 document.getElementById('grid').addEventListener('click',e=>{const i=e.target.closest('img[data-z]');if(i){document.getElementById('zoomimg').src=i.src;dlg.showModal()}});
 dlg.addEventListener('click',()=>dlg.close());
+addEventListener('hashchange',()=>{const m=M.find(x=>'#'+x.key===location.hash);if(m){cur=m.key;draw()}});
 draw();
 """
 
