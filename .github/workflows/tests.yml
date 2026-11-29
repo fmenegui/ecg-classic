@@ -1,7 +1,10 @@
 # Lint, then the unit, functional and golden-output tests plus the infrastructure rules on every
 # push (free runners), with the line coverage in the job summary and a floor that fails the build:
 #  - Python 3.13 in the golden environment (requirements/golden.txt: the library versions the
-#    golden outputs belong to); a different environment fails the golden tests;
+#    golden outputs belong to); a different environment fails the golden tests. The stored outputs
+#    were made on another CPU, so only their layouts must match here (SIMD rounding flips near-tie
+#    choices); then the differential check: the parent commit's reader reads the same cases on this
+#    runner and the current reader must match it md5-exact;
 #  - Python 3.10 with the newest release of every dependency (the golden comparisons skip there,
 #    naming the versions that differ): catches an incompatible release early.
 # The training scripts run in their own job (torch CPU).
@@ -35,10 +38,10 @@ jobs:
         include:
           - python: '3.13'
             constraints: requirements/golden.txt
-            require_env: '1'
+            golden: '1'
           - python: '3.10'
             constraints: ''
-            require_env: ''
+            golden: ''
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,10 +55,29 @@ jobs:
         run: |
           python -m pip freeze | grep -iE "^(numpy|scipy|opencv|scikit-image|pillow|onnxruntime)[=-]" | tee -a "$GITHUB_STEP_SUMMARY"
       - env:
-          ECGDIG_GOLDEN_REQUIRE_ENV: ${{ matrix.require_env }}
+          ECGDIG_GOLDEN_REQUIRE_ENV: ${{ matrix.golden }}
+          ECGDIG_GOLDEN_CROSS_CPU: ${{ matrix.golden }}
+          ECGDIG_GOLDEN_REPORT: golden-report.md
         run: python -m pytest -q -rs tests --cov --cov-report=term --cov-report=markdown:cov.md --cov-fail-under=72
       - if: always()
-        run: test -f cov.md && cat cov.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: |
+          test -f cov.md && cat cov.md >> "$GITHUB_STEP_SUMMARY" || true
+          test -f golden-report.md && { echo "### Stored golden outputs on this CPU (layouts must match)"; cat golden-report.md; } >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Differential check against the parent commit (same runner, md5-exact)
+        if: matrix.golden == '1'
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "Differential check: no parent commit to compare with" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          if ! git diff --quiet "$BASE" HEAD -- tests/golden/ requirements/golden.txt; then
+            echo "Differential check skipped: the golden outputs or their environment changed on purpose since $BASE" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          git worktree add -q /tmp/parent "$BASE"
+          ECGDIG_GOLDEN_CODE=/tmp/parent python -W ignore tests/golden/make_golden.py --out /tmp/golden-parent
+          ECGDIG_GOLDEN_DIR=/tmp/golden-parent python -m pytest -q -rs -p no:cacheprovider tests/test_golden.py
+          echo "Differential check against $BASE: passed" >> "$GITHUB_STEP_SUMMARY"
   training-scripts:
     # every training script for two CPU steps with its ONNX export (tests/test_hybrid_train.py):
     # torch CPU, segmentation-models-pytorch and the GPU renderer (ecg-torch-renderer, public)

@@ -31,15 +31,24 @@ at it (`docs/infrastructure.md` says where the runs that made them keep their ar
 - `make test-fast` skips the tests marked `slow` (the functional sweep over ~70 pages and the
   training scripts). CI runs everything on Python 3.13 in the golden environment and on Python
   3.10 with the newest releases of every dependency, both with a coverage floor.
-- **Golden outputs** (`tests/golden/`): the signals of 23 fixed cases, for one set of library
-  versions (`requirements/golden.txt`, recorded in `tests/golden/env.json`): OpenCV 5.0 → 5.1 alone
-  moves them by up to 2.3 mV. In that environment they must stay the same: within 1e-3 mV on any
-  CPU (a case whose choice is a near tie, listed in `cases.CPU_SENSITIVE`, may differ on a few
-  percent of its samples on another CPU), md5-exact on the same machine (`make golden-exact`); elsewhere the golden tests skip and
-  name the differing versions (CI sets `ECGDIG_GOLDEN_REQUIRE_ENV=1`, which turns that into a
-  failure). Regenerate them (`python tests/golden/make_golden.py --local`) only for a deliberate
-  change of the reading, and say so in the commit; to move to new library versions, update
-  `requirements/golden.txt`, install it, run `make_golden.py --local --new-env` and say so too.
+- **Golden outputs** (`tests/golden/`): the signals of 23 fixed cases, checked three ways.
+  - *Same machine, golden environment* (`make install-golden`, then `make golden` / `make
+    golden-exact`): the library versions of `requirements/golden.txt` (recorded in
+    `tests/golden/env.json`; OpenCV 5.0 → 5.1 alone moves the signals by up to 2.3 mV). The
+    signals must agree within 1e-3 mV, md5-exact with `make golden-exact`. In another
+    environment the comparisons skip and name the differing versions.
+  - *CI, another CPU*: numpy, OpenCV and onnxruntime pick SIMD kernels per CPU and flip near-tie
+    choices on pieces of a lead (up to 0.7 mV on 18% of a LITFL page), so only the layouts of the
+    stored outputs must match there; the differences go to the job summary.
+  - *CI, differential*: the parent commit's reader reads the same cases on the same runner
+    (`ECGDIG_GOLDEN_CODE=<parent checkout> make_golden.py --out DIR`) and the current reader
+    must match it md5-exact (`ECGDIG_GOLDEN_DIR=DIR`). This is the check that a change keeps the
+    reading on any machine.
+
+  Regenerate the stored outputs (`python tests/golden/make_golden.py --local`, in the golden
+  environment) only for a deliberate change of the reading, and say so in the commit (CI then
+  skips the differential check for that push); to move to new library versions, update
+  `requirements/golden.txt`, install it and run `make_golden.py --local --new-env`.
 - The optional networks run in tests as tiny ONNX models built by `tests/tinymodels.py` (no
   weights in the repository) or as oracle predictors (`test_digitize_functional.py`).
 - A new stage, adapter, converter or copy of a list gets a test; an optimised function keeps a

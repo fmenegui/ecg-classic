@@ -20,3 +20,4 @@ cov.md
 # golden outputs of the reader (tests/test_golden.py) are part of the tests
 !tests/golden/*.npz
 .ruff_cache/
+golden-report.md

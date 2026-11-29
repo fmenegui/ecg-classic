@@ -5,6 +5,10 @@ speed-up or a clean-up that claims to keep the results is checked, not assumed.
 Regenerate (only for a deliberate change of the output, stated in the commit):
     python tests/golden/make_golden.py            # CI cases (synthetic, LITFL, tiny networks)
     python tests/golden/make_golden.py --local    # also the trained networks (local paths)
+
+Differential check (CI): ECGDIG_GOLDEN_CODE=<checkout of the parent commit> make_golden.py --out DIR
+reads the cases with the parent's reader on this machine; ECGDIG_GOLDEN_DIR=DIR then compares the
+current reader with those outputs, md5-exact, on the same CPU and libraries.
 """
 
 from __future__ import annotations
@@ -18,6 +22,8 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERE = os.path.dirname(os.path.abspath(__file__))
+CODE = os.environ.get("ECGDIG_GOLDEN_CODE") or ROOT  # where `ecgdig` is imported from
+GOLDEN_DIR = os.environ.get("ECGDIG_GOLDEN_DIR") or HERE  # where the outputs are read and written
 LITFL = os.path.join(ROOT, "benchmarks", "litfl", "images")
 LOCAL_MODELS = os.environ.get("ECGDIG_GOLDEN_MODELS", "/home/claude/work/models")
 
@@ -97,14 +103,6 @@ def config(kw, tiny_dir):
     return Config(**kw)
 
 
-# Cases with a choice so close to a tie that another CPU's SIMD rounding (onnxruntime, numpy, OpenCV
-# pick their kernels at run time) flips it on a short piece of one lead, even in the golden
-# environment. On another machine they are compared by the share of samples that agree; on the
-# machine that made them they stay md5-exact (ECGDIG_GOLDEN_EXACT=1).
-# litfl_0081: on the GitHub runners (Nov 29) one piece differs by up to 0.68 mV, the rest is equal.
-CPU_SENSITIVE = {"litfl_0081": 0.05}  # name -> largest share of samples allowed to differ
-
-
 def local_available():
     return all(os.path.isfile(os.path.join(LOCAL_MODELS, f)) for f in ("row_step1.onnx", "page3.onnx"))
 
@@ -123,11 +121,11 @@ def digest(s):
 
 
 def path(name):
-    return os.path.join(HERE, f"{name}.npz")
+    return os.path.join(GOLDEN_DIR, f"{name}.npz")
 
 
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+if CODE not in sys.path:
+    sys.path.insert(0, CODE)
 
 
 # --- the golden environment ------------------------------------------------------------------

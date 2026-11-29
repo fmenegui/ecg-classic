@@ -153,10 +153,12 @@ kernel end to end on fake databases; the per-call caches (`tests/test_scope.py`,
 `tests/test_caches.py`); the infrastructure rules. **`tests/test_golden.py`** stores the signals
 of 23 fixed cases (synthetic layouts and degradations, upside-down, restoration, LITFL, tiny
 networks, and the trained default networks where `ECGDIG_GOLDEN_MODELS` has them), also read with
-`threads=3`: a speed-up or clean-up must keep them (CI: within 1e-3 mV; `make golden-exact`: md5).
-They belong to the library versions of `requirements/golden.txt` (OpenCV 5.0 → 5.1 alone moves them
-by up to 2.3 mV); in another environment they skip and say which versions differ.
-Only a deliberate change of the reading regenerates them (`python tests/golden/make_golden.py
+`threads=3`: a speed-up or clean-up must keep them. They belong to the library versions of
+`requirements/golden.txt` (OpenCV 5.0 → 5.1 alone moves them by up to 2.3 mV; elsewhere they skip
+and say which versions differ) and are md5-exact on the machine that made them (`make
+golden-exact`); on every push CI also reads the cases with the parent commit's reader on the same
+runner and requires the current reader to match it md5-exact (differential check), since another
+CPU's SIMD rounding flips near-tie choices. Only a deliberate change of the reading regenerates them (`python tests/golden/make_golden.py
 --local`), said in the commit. CI (`.github/workflows/tests.yml`): lint, the suite on Python 3.13 in
 the golden environment and on Python 3.10 with the newest dependencies, with a coverage floor, and
 the training scripts with torch CPU. How to contribute:

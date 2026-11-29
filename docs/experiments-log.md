@@ -821,3 +821,12 @@ No pod, no GPU, no money: everything ran on this machine (2 vCPU) and on the fre
   a library release, not only by the change under test; pinning them with the same file is the
   proposed next step (not done: `.github/workflows/` evaluation changes follow
   `docs/infrastructure.md`).
+- **CPU dependence** (next two CI runs, golden environment): one runner matched 22 of 23 stored
+  outputs within 1e-3 mV (LITFL 0081: one piece up to 0.68 mV); the next runner, another CPU,
+  differed on 14 (LITFL 0017: 18% of the samples, up to 0.71 mV; synthetic pages 0.02-2.6%, up to
+  0.46 mV); every layout matched. numpy, OpenCV and onnxruntime choose SIMD kernels per CPU and the
+  last-bit differences flip near-tie choices (the round-1 A/B saw the same, per shard). So a stored
+  output proves equivalence only on the machine that made it. CI now (a) requires the layouts of the
+  stored outputs and reports the rest, and (b) runs a differential check: the parent commit's reader
+  reads the same 20 cases on the same runner and the current one must match it md5-exact. Checked
+  here against 0.1.0 (705fa48): 20 of 20 cases and their thread variants md5-identical.
