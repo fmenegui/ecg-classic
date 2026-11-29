@@ -123,7 +123,7 @@ See [`solution-writeup/hybrid.md`](solution-writeup/hybrid.md).
 | Rows | horizontal coverage peaks filtered by "looks like a trace"; rows from calibration pulses; common rhythm between rows (simultaneous QRS) to drop headers, rulers and frames |
 | Layout | hypothesis and verification: classical OCR of the labels (template matching with TrueType fonts), boundary marks, Einthoven/Goldberger closure, duplicate agreement and a library prior; confidence from the margin; 0/180° decided by the layout when pulses and labels do not |
 | Speed and gain | "NN mm/s" read from the text and checked by QRS width / RR; gain per row from the 1 mV pulse (step pulse = split gain), snapped to standard values |
-| Time origin | sub-pixel left/right edges of each row vote for x₀; beat registration across rows corrects residual shear |
+| Time origin | sub-pixel left/right edges of each row vote for x₀ (the beat registration across rows is off by default since Nov 29: `Config.row_register`) |
 | Tracking | Viterbi over the ink segments of each column: continuity, saturated baseline prior, penalty for flat stretches on another lead's baseline, rigid translation of steep strokes, weak-ink bridges, failure state |
 | Centre line | morphological inversion of an elliptical pen (opening of the top edge, closing of the bottom edge), then analysis-by-synthesis (Gaussian pen + blur estimated on the image) on thin traces |
 | Fusion | confidence-weighted mean of repeated copies; least-squares projection onto I − II + III = 0 and aVR + aVL + aVF = 0, with occluded samples absorbing the correction |

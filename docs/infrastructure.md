@@ -447,5 +447,5 @@ safeguard; the troubleshooting guide lists them one by one.
 | Weekly | `dc-probe.yml` if anything looked odd; `kaggle-zip-probe.yml` if Kaggle evaluations fail |
 | After any change to `pod.sh`, `runpod_ctl.py`, `runpod_v2.py`, `podserve.py` | a 10-minute `pod-eval what=pm per_scenario=1` and a short `gpu-train` smoke run |
 | After any change to the real-strips builder | a new strips set will be built: plan the 1-2 USD, or pin the old code |
-| Monthly | Delete volumes no longer used (the old `ecgdig-data` in EUR-IS-1 holds the rowheavy3d checkpoint and the first PM copy; delete it once that checkpoint is recovered or given up) |
+| Monthly | Delete volumes no longer used, with the owner's ok (the old `ecgdig-data` in EUR-IS-1 was deleted on Nov 29; `ecgdig-data2` and `ecgdig-data3` remain) |
 | Before artifacts expire (30-60 days) | Release non-Kaggle models to `ecgdig-models`; keep Kaggle-trained ones privately |

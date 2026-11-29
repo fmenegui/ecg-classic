@@ -192,8 +192,8 @@ The Open-ECG-Digitizer (Akershus) is a reference to compare against.
 
 - **Private home for Kaggle-trained weights** (a private repository or bucket). Today they expire
   with the run artifacts; rowheavy3e expires around Dec 20.
-- **Old volume:** delete `ecgdig-data` (EUR-IS-1) once its rowheavy3d checkpoint is recovered or
-  given up.
+- **Old volume:** `ecgdig-data` (EUR-IS-1, 60 GB) deleted on Nov 29 with the owner's ok (the
+  rowheavy3d checkpoint on it was given up).
 - **Live pod id for `gpu-train.yml`:** split start and follow, so a training's log can be read while
   it runs.
 - **Results:** keep `docs/leaderboard.md`, `docs/experiments-log.md` and `docs/experiments.csv`

@@ -2,7 +2,7 @@
 
 | Write-up | Date | Code described | Status |
 |---|---|---|---|
-| v1.2 | 2026-11-29 | commit `c444256` (branch `r4` = `main`) | current |
+| v1.3 | 2026-11-29 | commit `1361c96` (branch `r4` = `main`) | current |
 
 > **TL;DR.** A picture of a paper ECG (scan, PDF raster or phone photo) goes in; 12 leads in mV at
 > 500 Hz come out, with the layout, paper speed and gain found on the image. Every stage is
@@ -93,12 +93,12 @@ library a "free" hypothesis builds the layout from the boundaries and the OCR.
 **Speed and gain.** "NN mm/s" read on the page and checked by the QRS width and the RR interval;
 the gain per row from the 1 mV pulse (a step pulse means split gain), snapped to standard values.
 
-**Time origin.** Sub-pixel left and right edges of the rows vote for x₀. A beat registration across
-rows then corrects a residual shear. *Finding of Nov 28:* that registration takes the QRS instant
-of a quick trace, which differs between leads by morphology (R upstroke in one lead, S downstroke in
-another), and on real pages it adds a shear instead of removing one (LITFL 0002: 24 ms and 32 ms
-between rows whose starts agree within 1 px). Turning it off is the strongest current candidate
-(section 8).
+**Time origin.** Sub-pixel left and right edges of the rows vote for x₀, and each row's time map
+follows its own edges. Until Nov 29 a beat registration across rows then corrected a residual shear
+from the QRS instants of a quick trace. That instant differs between leads by morphology (R upstroke
+in one lead, S downstroke in another), and on real pages the registration added a shear instead of
+removing one (LITFL 0002: 24 ms and 32 ms between rows whose starts agree within 1 px). It is now
+off by default (`Config.row_register=False`; section 8 has the paired runs).
 
 ## 5. The trace
 
@@ -163,12 +163,12 @@ crumpled and bent photos) are where the reading of the trace itself fails, even 
 layout. On the middle scenarios (opacity, brightness, padding, JPEG, perspective) 20-45% of the
 pages get a wrong layout. The hybrid reader attacks both ([`hybrid.md`](hybrid.md)).
 
-**Candidates under test (Nov 28-29).**
+**Changes of Nov 28-29.**
 
-| Change | PM dev | Kaggle dev | LITFL (no truth) |
-|---|---|---|---|
-| beat registration across rows off | +0.35 dB (hybrid); whole database +0.26 on 54.7% | +0.07; whole set +0.03 on 39.9% | Einthoven 0.307 → 0.286, Goldberger 0.512 → 0.483 |
-| Wiener restoration of blurred pages, both readings kept | +0.16 dB (blur +0.91) | ±0 | |
+| Change | PM dev | Kaggle dev | LITFL (no truth) | Status |
+|---|---|---|---|---|
+| beat registration across rows off | +0.35 dB (hybrid); whole database +0.26 on 3,283 ECGs (54.7%) | +0.07; whole set +0.03 on 3,510 images (39.9%) | Einthoven 0.307 → 0.286, Goldberger 0.512 → 0.483 | **default since Nov 29** |
+| Wiener restoration of blurred pages, both readings kept | +0.16 dB (blur +0.91) | ±0 | | candidate |
 
 ## 9. Lessons
 
@@ -204,3 +204,4 @@ Every run: [`docs/experiments-log.md`](../docs/experiments-log.md).
 | v1.0 | 2026-11-28 | `7baf9b1` | first write-up |
 | v1.1 | 2026-11-29 | `76b68b8` | speed-ups with identical outputs; test suite with golden outputs ("Tests and speed"); registration-off whole-database numbers |
 | v1.2 | 2026-11-29 | `c444256` | speed round 2 (per-call memo of repeated pure stages, `Config.threads`); 275 tests, 23 golden cases; timings against 0.1.0 in one run |
+| v1.3 | 2026-11-29 | `1361c96` | new default: beat registration across rows off (`Config.row_register`); time-origin text, section 8 table and figures updated |

@@ -2,7 +2,7 @@
 
 | Write-up | Date | Code described | Default models | Status |
 |---|---|---|---|---|
-| v1.2 | 2026-11-29 | commit `c444256` (branch `r4` = `main`) | row network "step 1" (run 45935753835), page network v3 (release `page-v3`) | current |
+| v1.3 | 2026-11-29 | commit `1361c96` (branch `r4` = `main`) | row network "step 1" (run 45935753835), page network v3 (release `page-v3`); beat registration across rows off | current |
 
 > **TL;DR.** The classical reader ([`classical.md`](classical.md)) keeps the page structure, the
 > geometry and the physiology; small U-Nets replace or inform single stages: a **row network** that
@@ -88,11 +88,11 @@ the time allows, then classical).*
 
 | Benchmark | ecgdig hybrid (current default) | Coverage | Reference |
 |---|---|---|---|
-| PM-ECG-ID whole database, PM SNR | 11.42 dB; 60-scenario mean 11.67 (11.90 on the set paired with the previous default) | 3,763 of 6,000 ECGs (62.7%; slow shards stopped at the job limit) | PMcardio 14.48 dB |
-| PM-ECG-ID development set | 11.42 dB, PCC 0.761, 9.5% leads failed | 300 of 6,000 (5%) | classical 9.41 |
-| Kaggle training images, official metric | 19.56 dB (holdout records 19.48) | 6,588 of 8,793 (74.9%) | classical 17.58 |
-| Kaggle development set | 19.46 dB (holdout 18.97) | 540 of 8,793 (6.1%) | |
-| Kaggle hidden test | **13.69 private** / 13.17 public | ~1,000 hidden images | classical 13.03; 1st place 23.33 |
+| PM-ECG-ID whole database, PM SNR | 11.56 dB (registration on: 11.31 on the same ECGs); 56-scenario mean 12.01 | 3,283 of 6,000 ECGs (54.7%; both runs stopped at the 6 h job limit) | PMcardio 14.48 dB |
+| PM-ECG-ID development set | 11.77 dB, PCC 0.763, 9.4% leads failed (registration on: 11.42) | 300 of 6,000 (5%) | classical 9.41 |
+| Kaggle training images, official metric | 19.60 dB, holdout records 19.36 (registration on: 19.57 / 19.34 on the same images) | 3,510 of 8,793 (39.9%) | classical 17.58 |
+| Kaggle development set | 19.53 dB (holdout 18.97; registration on: 19.46) | 540 of 8,793 (6.1%) | |
+| Kaggle hidden test | **13.69 private** / 13.17 public (Nov 27 default, registration on) | ~1,000 hidden images | classical 13.03; 1st place 23.33 |
 | LITFL (102 real pages, structure only) | layout 91-92%, all structure right 87-88%, coverage 0.994 | 102 of 102 | hand-reviewed reference |
 
 Local Kaggle numbers are on training images and are not comparable with the leaders' private score.
@@ -124,9 +124,9 @@ most 0.2 dB of PMcardio's lead.
 
 ## 8. Next (from our runs and a full read of the Kaggle write-ups)
 
-1. **Row registration off** (PM dev +0.35; LITFL closure better on every page group). Whole
-   databases (both runs hit the 6 h job limit): PM +0.26 dB on 3,283 ECGs (54.7%), Kaggle +0.03 on
-   3,510 images (39.9%). Candidate default, waiting for the owner's ok.
+1. **Row registration off: done, the default since Nov 29** (PM dev +0.35; LITFL closure better on
+   every page group). Whole databases (both runs hit the 6 h job limit): PM +0.26 dB on 3,283 ECGs
+   (54.7%), Kaggle +0.03 on 3,510 images (39.9%).
 2. **Column-wise distribution loss** for the row network (softmax over the height with a Gaussian
    target, CE or JSD, plus a signal-level loss through a soft-argmax): +1 dB for Kaggle's 8th place.
 3. **Geometry jitter** when cutting the training strips (5th, 8th, 9th, 12th, 21st: training on
@@ -169,3 +169,4 @@ Weights trained on Kaggle strips are not released.
 | v1.0 | 2026-11-28 | `7baf9b1` | first write-up |
 | v1.1 | 2026-11-29 | `76b68b8` | speed-ups with identical outputs (per-call caches); test suite with golden outputs ("Tests and speed"); next steps updated (registration off on the whole databases, flip TTA mixed) |
 | v1.2 | 2026-11-29 | `c444256` | speed round 2 (per-call memo of repeated pure stages, threaded row strips and fits); 275 tests, 23 golden cases; timings against 0.1.0 in one run |
+| v1.3 | 2026-11-29 | `1361c96` | new default: beat registration across rows off; results table, next steps and figures updated |

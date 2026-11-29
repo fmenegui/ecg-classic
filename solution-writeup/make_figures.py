@@ -234,7 +234,7 @@ def c1():
         ("7  Columns & rows", "blank gaps, baseline tracks,\ncoverage peaks, pulses", C["struct"]),
         ("8  Layout", "hypotheses scored by OCR,\nboundaries, closure, duplicates", C["struct"]),
         ("9  Speed & gain", "'25 mm/s' OCR + QRS width;\n1 mV pulse per row", C["sig"]),
-        ("10  Time origin", "row edges vote x0;\nbeat registration", C["sig"]),
+        ("10  Time origin", "row edges vote x0", C["sig"]),
         ("11  Tracking", "Viterbi over the ink runs\nof each column", C["sig"]),
         ("12  Centre line", "elliptical-pen inversion,\nanalysis by synthesis", C["sig"]),
         ("13  Fusion", "duplicates + projection on\nI-II+III=0, aVR+aVL+aVF=0", C["out"]),
@@ -940,7 +940,7 @@ def h7():
     g = RES["pm_groups"]
     fig, ax = plt.subplots(figsize=(8.5, 4))
     x = np.arange(3)
-    ax.bar(x - 0.18, g["ecgdig"], 0.36, color=C["us"], label="ecgdig (current default)")
+    ax.bar(x - 0.18, g["ecgdig"], 0.36, color=C["us"], label="ecgdig (Nov 27 default)")
     ax.bar(x + 0.18, g["PMcardio"], 0.36, color=C["pm"], label="PMcardio (its paper's groups)")
     for i in range(3):
         d = g["ecgdig"][i] - g["PMcardio"][i]

@@ -830,3 +830,16 @@ No pod, no GPU, no money: everything ran on this machine (2 vCPU) and on the fre
   stored outputs and reports the rest, and (b) runs a differential check: the parent commit's reader
   reads the same 20 cases on the same runner and the current one must match it md5-exact. Checked
   here against 0.1.0 (705fa48): 20 of 20 cases and their thread variants md5-identical.
+
+## 12. Nov 29: registration off by default; old volume deleted
+
+- **New default (owner's ok, Nov 29), commit 1361c96:** `Config.row_register=False`. It reads
+  md5-identically to the measured configuration (`reg_min_shift_mm=99`) on all 23 golden cases; the
+  three golden cases on LITFL 0002 changed (up to 4.1 mV) and were regenerated. Evidence: the
+  paired whole-database runs 46164959692 / 46164962660 (§9: PM +0.26 dB on 3,283 ECGs, 54.7%;
+  Kaggle +0.03 dB on 3,510 images, 39.9%), PM dev +0.35 (300 ECGs, 5%), Kaggle dev +0.07 (540
+  images, 6.1%), LITFL Einthoven 0.307 → 0.286. The Kaggle hidden-test score (13.69 private) is
+  still that of the Nov 27 default.
+- **Volume `ecgdig-data`** (EUR-IS-1, 60 GB, id 385haxhiul; rowheavy3d checkpoint and the first PM
+  copy) deleted with the owner's ok (RunPod MCP, status 204). `ecgdig-data2` and `ecgdig-data3`
+  remain. Balance after: 2.83 USD.

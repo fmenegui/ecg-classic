@@ -4,6 +4,13 @@ Notable changes of the package and of the repository. Every experiment and its n
 [`docs/experiments-log.md`](docs/experiments-log.md); the write-ups in
 [`solution-writeup/`](solution-writeup/) carry their own changelog.
 
+## Unreleased
+
+- **Default reading changed:** the beat registration across rows is off (`Config.row_register=False`;
+  `True` restores it). Paired whole-database runs: PM-ECG-ID +0.26 dB on 3,283 ECGs (54.7%),
+  Kaggle +0.03 dB on 3,510 images (39.9%), LITFL Einthoven closure 0.307 → 0.286. The golden
+  outputs of the three cases on LITFL 0002 were regenerated; the other 20 are unchanged.
+
 ## 0.2.0 (2026-11-29)
 
 The reading is unchanged (golden md5 identical on every case; A/B on the development sets in
