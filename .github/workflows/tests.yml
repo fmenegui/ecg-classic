@@ -71,7 +71,7 @@ jobs:
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "Differential check: no parent commit to compare with" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
           fi
-          if ! git diff --quiet "$BASE" HEAD -- tests/golden/ requirements/golden.txt; then
+          if ! git diff --quiet "$BASE" HEAD -- 'tests/golden/*.npz' tests/golden/env.json requirements/golden.txt; then
             echo "Differential check skipped: the golden outputs or their environment changed on purpose since $BASE" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
           fi
           git worktree add -q /tmp/parent "$BASE"
