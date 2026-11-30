@@ -864,3 +864,20 @@ No pod, no GPU, no money: everything ran on this machine (2 vCPU) and on the fre
 | 46255138562 | Kaggle 2nd place on LITFL (`TS_LITFL=1`) | RTX 4000 Ada 0.28 USD/h, ~0.18 h: **0 of 102**, our bug: the notebook reads the ids as integers, so 0000 became 0 and no image was found; keys 9NNNN now (`prepare.py --litfl-numeric`, tested) | ~0.05 USD |
 | 46256126342 | Kaggle 2nd place on LITFL, again | RTX 3090 0.5 USD/h, ~0.12 h: ran; stage 0 (keypoints + homography onto the Kaggle sheet) failed on 100 of 102 pages; read 0051 and 0059 | ~0.06 USD |
 | 46256776287 | Kaggle 3rd place (`hirotetsu/physionet-submission-3rd-place`) on LITFL | RTX 3090 0.5 USD/h, ~0.56 h (1,016 s of solution): stage 0 failed on 100 of 102; it writes a flat zero series for those (counted as not read); read 0051 and 0059 | ~0.28 USD |
+
+## 13. Nov 29-30: where PM-ECG-ID loses, per ECG; limb-lead filling
+
+- **Per-ECG concentration (no compute; whole run 46164959692, registration off, 4,598 images of
+  100 ECGs).** Failed leads 8.2%. If the 5 / 10 / 15 worst ECGs read like the median ECG (11.97 dB),
+  the image mean would rise by +0.40 / +0.70 / +0.91 dB. Among the 20 worst: five 12x1 pages
+  (LPAE_06282, 02926, 04794, 19202, 12879), two 3x4+1R ECGs whose layout is wrong on every image
+  (LPAE_12432, 06918), one 3x4 wrong on 98% (LPAE_19309), 6x2 pages with the layout right on 35-63%
+  (LPAE_13962 at 0.85 dB). Deterministic structure failures repeated across up to 60 scenarios: the
+  cheapest lever, to be fixed generically (synthetic pages of the same kind, checked on LITFL and
+  Kaggle), not tuned on the benchmark.
+- **Limb-lead filling upper bound:** of 2,042 failed limb or augmented leads, only 93 (0.17% of all
+  leads) had the other two of their trio read; failures are whole rows or pages.
+
+| Run | What | Result | Cost |
+|---|---|---|---|
+| 46329940887 / 46329943719 | PM dev / Kaggle dev, default + `fill_limb=True` (vs 46153916368 / 46153918791, the same models with registration off) | PM 300 ECGs (5%): **11.77 → 11.49 (−0.28)**, PCC 0.763 → 0.760, failed leads 9.4% → 9.4%, Kaggle metric on the PM leads 13.68 → 13.70; JPEG −0.39, blur +0.05. Kaggle 540 images (6.1%): 19.53 → 19.55 (+0.03), holdout ±0.00. The filling also writes derived values outside the printed window of a lead (e.g. aVR over 0-2.5 s of a 3x4 page), which the PM metric scores; **not adopted** | free |
