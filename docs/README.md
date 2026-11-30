@@ -2,9 +2,10 @@
 
 | Start here | |
 |---|---|
+| [`master-plan.md`](master-plan.md) | **the plan every session follows**: status and next steps (§0), phases with gates, what depends on the owner |
 | [`experiments-log.md`](experiments-log.md) | where we stand, every training and evaluation (coverage, card, hours, cost) |
 | [`leaderboard.md`](leaderboard.md) | development leaderboard; regenerate with `python benchmarks/leaderboard.py` |
-| [`roadmap.md`](roadmap.md) | next steps, in order |
+| [`roadmap.md`](roadmap.md) | the earlier list of next steps (Nov 28); `master-plan.md` wins where they differ |
 | [`lessons.md`](lessons.md) | what worked, what did not, mistakes and the rule each one left |
 
 | Infrastructure | |

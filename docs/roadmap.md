@@ -1,5 +1,8 @@
 # Roadmap
 
+**Superseded for priorities by [`master-plan.md`](master-plan.md) (Nov 30): its §0 holds the
+status and the next steps.** This file keeps the list of Nov 28 and the older history.
+
 ## Current (Nov 28, 2026)
 
 **Where we are** (hybrid default: step-1 row network + page v3): PM-ECG-ID whole database 11.42 dB,

@@ -7,6 +7,15 @@ Read them before changing anything under `hybrid/gpu/`, `.github/workflows/` or 
 `.claude/hooks/guard.py` blocks the most expensive mistakes; `tests/test_infra_rules.py` checks the
 code on every push.
 
+## The plan
+
+- **`docs/master-plan.md` is the plan every session follows** (owner's decision, Nov 30). At the
+  start of a session read its §0 (status and next steps) and work on the first open item that is not
+  blocked, unless the owner asks for something else. When an item is done, tick it in §0 in the same
+  commit, with run ids and results. Changing a phase, a gate or the order needs the owner's ok.
+- The board of the plan is the claude.ai Whiteboard linked at the top of `docs/master-plan.md`; the
+  file in the repository is the source of truth.
+
 ## Communication
 
 - Talk to the owner in concise Portuguese; write code, commits and docs in English.

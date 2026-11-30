@@ -37,7 +37,8 @@ cannot be compared with the leaders' private score.
 | [`solution-writeup/`](solution-writeup/) | the two readers explained Kaggle-style, with figures (dated, with the commit they describe) |
 | [`docs/experiments-log.md`](docs/experiments-log.md) | every training and evaluation, with coverage, card, hours and cost |
 | [`docs/leaderboard.md`](docs/leaderboard.md) | the development leaderboard (same sets for every experiment) |
-| [`docs/roadmap.md`](docs/roadmap.md) | what comes next |
+| [`docs/master-plan.md`](docs/master-plan.md) | **the plan**: status and next steps, phases with gates, what depends on the owner |
+| [`docs/roadmap.md`](docs/roadmap.md) | the earlier list of next steps (Nov 28) |
 | [`docs/kaggle-insights.md`](docs/kaggle-insights.md) | all 21 Kaggle write-ups read, and what each means for ecgdig |
 | [`docs/litfl-analysis.md`](docs/litfl-analysis.md) | LITFL page by page: cross-lead checks, the row-registration finding, other digitizers |
 | [`docs/litfl-gallery/`](docs/litfl-gallery/index.html) | the 102 LITFL pages as read by six digitizers (ecgdig classical and hybrid, Open-ECG-Digitizer, Kaggle 2nd and 3rd place, the CinC 2024 winner); open `index.html` or `index.pt.html` from disk |
