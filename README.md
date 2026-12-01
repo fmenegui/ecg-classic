@@ -37,6 +37,7 @@ cannot be compared with the leaders' private score.
 | [`solution-writeup/`](solution-writeup/) | the two readers explained Kaggle-style, with figures (dated, with the commit they describe) |
 | [`docs/experiments-log.md`](docs/experiments-log.md) | every training and evaluation, with coverage, card, hours and cost |
 | [`docs/leaderboard.md`](docs/leaderboard.md) | the development leaderboard (same sets for every experiment) |
+| [`docs/web.md`](docs/web.md) | the digitizer in the browser: how it works, build, publish, measured times and agreement with the native reader |
 | [`docs/master-plan.md`](docs/master-plan.md) | **the plan**: status and next steps, phases with gates, what depends on the owner |
 | [`docs/roadmap.md`](docs/roadmap.md) | the earlier list of next steps (Nov 28) |
 | [`docs/kaggle-insights.md`](docs/kaggle-insights.md) | all 21 Kaggle write-ups read, and what each means for ecgdig |
@@ -108,8 +109,17 @@ height replaces the classical centre line (its `.json` sidecar gives the horizon
 the current model), the page network proposes rows, columns and lead names, and the page is read
 with and without it, keeping the better reading. The networks are trained on generated pages from
 PTB-XL signals (and, for the row network, real Kaggle training strips); never on PM-ECG-ID or LITFL.
-Released weights trained without Kaggle data: page v1-v3 and dewarp v1-v2 in `fmenegui/ecgdig-models`.
-See [`solution-writeup/hybrid.md`](solution-writeup/hybrid.md).
+Public weights in `fmenegui/ecgdig-models`: the default row network `row-step1` (trained with
+Kaggle training images; released with the data attribution) and page v1-v3 and dewarp v1-v2
+(trained without Kaggle data). See [`solution-writeup/hybrid.md`](solution-writeup/hybrid.md).
+
+## In the browser
+
+`web/` is a static site that runs the hybrid reader entirely in the visitor's browser (Pyodide +
+ONNX Runtime Web; the image is never uploaded) and returns the 12 leads as CSV, JSON and WFDB, a
+redrawn printout and the traced page. Build with `python web/build.py`, publish with
+`.github/workflows/web.yml` (GitHub Pages). Needs Chrome or Edge 137+; 2.5-5 min per page on a
+2-vCPU machine. See [`docs/web.md`](docs/web.md).
 
 ## Pipeline (classical skeleton)
 
@@ -180,6 +190,7 @@ the training scripts with torch CPU. How to contribute:
 | `hybrid/` | training code of the networks, data generators, `hybrid/gpu/` (RunPod pods driven by GitHub Actions) |
 | `benchmarks/` | evaluators: PM-ECG-ID, Kaggle, LITFL, probe pages, other methods, selector, oracle |
 | `kaggle/` | the Kaggle submission kernel |
+| `web/` | the in-browser digitizer (static site; `docs/web.md`) |
 | `kit/` | printable ECG pages with ArUco markers, for real photos with exact labels |
 | `solution-writeup/` | the write-ups and the script of their figures |
 | `docs/` | log, leaderboard, roadmap, lessons, infrastructure, analyses |

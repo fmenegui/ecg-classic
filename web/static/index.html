@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ecgdig: ECG image to signal, in your browser</title>
+<meta name="description" content="Turn a photo or scan of a paper ECG into a digital 12-lead signal. Runs entirely in your browser: the image never leaves your device.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolyline points='2,36 18,36 23,28 28,36 33,36 37,8 42,56 46,36 54,36 58,30 62,36' fill='none' stroke='%23c8324b' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 64 24" aria-hidden="true"><polyline points="0,14 14,14 18,10 22,14 27,14 30,2 34,22 37,14 44,14 49,9 54,14 64,14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    <span>ecgdig</span>
+  </div>
+  <nav>
+    <a href="https://github.com/fmenegui/ecg-classic" data-i18n="code">Code</a>
+    <button id="lang" class="link" type="button">PT</button>
+  </nav>
+</header>
+
+<main>
+  <section class="intro">
+    <h1 data-i18n="title">Paper ECG to digital signal</h1>
+    <p class="lead" data-i18n="lead">Drop a photo or scan of a 12-lead ECG. You get the signal of every lead (CSV, JSON, WFDB) and a clean redrawn printout.</p>
+    <p class="private" data-i18n="private">Runs entirely in your browser. The image never leaves your device.</p>
+  </section>
+
+  <section class="card" id="input">
+    <label class="drop" id="drop" for="file">
+      <input type="file" id="file" accept="image/*">
+      <span class="drop-main" data-i18n="drop">Drop an ECG image here, paste it, or click to choose</span>
+      <span class="drop-sub" data-i18n="dropSub">JPG, PNG, WebP or BMP. A photo straight from the phone works.</span>
+    </label>
+    <div class="row">
+      <fieldset class="mode">
+        <legend data-i18n="mode">Reader</legend>
+        <label><input type="radio" name="mode" value="hybrid" checked> <b data-i18n="hybrid">Hybrid</b> <span class="hint" data-i18n="hybridHint">best quality; downloads two networks (~96 MB) once</span></label>
+        <label><input type="radio" name="mode" value="classical"> <b data-i18n="classical">Classical</b> <span class="hint" data-i18n="classicalHint">no download, faster, less accurate on photos</span></label>
+      </fieldset>
+      <button id="sample" class="secondary" type="button" data-i18n="sample">Try a synthetic example</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="progress" aria-live="polite">
+    <div class="status"><span class="spinner" aria-hidden="true"></span><span id="stage"></span><span id="clock" class="clock"></span></div>
+    <div class="bar"><div id="bar"></div></div>
+    <p class="hint" id="stageHint"></p>
+  </section>
+
+  <section class="card error hidden" id="error" role="alert"></section>
+
+  <section class="hidden" id="result">
+    <div class="card">
+      <div class="result-head">
+        <h2 data-i18n="redrawn">Redrawn ECG</h2>
+        <div class="downloads" id="downloads"></div>
+      </div>
+      <img id="printout" alt="">
+      <p class="hint" data-i18n="redrawnHint">Standard print: 25 mm/s, 10 mm/mV, rows I/aVR/V1/V4, II/aVL/V2/V5, III/aVF/V3/V6 and a long lead II. Gaps are parts the reader did not find on the page.</p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2 data-i18n="overlay">What was read</h2>
+        <img id="overlay" alt="">
+        <p class="hint" data-i18n="overlayHint">The traced signals drawn over the straightened page.</p>
+      </div>
+      <div class="card">
+        <h2 data-i18n="summary">Summary</h2>
+        <dl id="facts" class="facts"></dl>
+        <table id="leads" class="leads"><thead><tr><th data-i18n="lead_">Lead</th><th data-i18n="seconds">Seconds</th><th data-i18n="score">Quality</th><th data-i18n="flags">Notes</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <section class="about">
+    <h2 data-i18n="aboutTitle">About</h2>
+    <p data-i18n-html="about1">ecgdig is an open-source ECG digitizer for any sheet layout, grid and device. The hybrid reader is the classical pipeline plus two small networks: one finds the rows and columns of the page, one traces each row. The networks were trained on synthetic pages and on the training images of the PhysioNet/Kaggle ECG digitization challenge; the evaluation sets were never used for training.</p>
+    <p data-i18n-html="about2">The whole reader (Python, OpenCV, SciPy) runs here in WebAssembly through Pyodide, and the networks through ONNX Runtime Web. A page takes about half a minute to a few minutes depending on your device. It needs a recent Chrome or Edge on a computer.</p>
+    <p class="warn" data-i18n="disclaimer">Research software. Not a medical device: do not use it for diagnosis or treatment decisions. Always check the redrawn ECG against the original.</p>
+  </section>
+</main>
+
+<footer><span id="version"></span></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

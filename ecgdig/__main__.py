@@ -6,13 +6,13 @@ python -m ecgdig image.jpg --row-model row.onnx --page-model page.onnx   # hybri
 """
 
 import argparse
-import json
 import os
 import sys
 
 import cv2
 import numpy as np
 
+from . import export
 from .digitize import LAYOUTS, Config, digitize
 
 
@@ -58,28 +58,8 @@ def main(argv=None):
     t = np.arange(sig.shape[1]) / res["fs"]
     hdr = "t," + ",".join(res["leads"])
     np.savetxt(out + ".csv", np.column_stack([t, sig.T]), delimiter=",", header=hdr, comments="", fmt="%.5f")
-    debug_only = (
-        "signals",
-        "debug_image",
-        "rectified",
-        "ink",
-        "bin",
-        "jobs",
-        "per_segment",
-        "per_segment_weight",
-        "internals",
-    )
-    meta = {k: v for k, v in res.items() if k not in debug_only}
-
-    def _plain(v):
-        if isinstance(v, np.ndarray):
-            return v.tolist()
-        if isinstance(v, (np.floating, np.integer, np.bool_)):
-            return v.item()
-        return str(v)
-
     with open(out + ".json", "w") as f:
-        json.dump(meta, f, indent=2, ensure_ascii=False, default=_plain)
+        f.write(export.to_json(res))
     cv2.imwrite(out + "_debug.jpg", res["debug_image"])
     print(
         f"ok: {out}.csv  ({sig.shape[0]} leads x {sig.shape[1]} samples, layout {res['layout']}, "

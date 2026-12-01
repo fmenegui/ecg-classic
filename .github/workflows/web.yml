@@ -1,0 +1,81 @@
+# The public in-browser digitizer (web/, docs/web.md): build the static site with the default
+# hybrid networks from the public releases and publish it on GitHub Pages.
+# One-time setup by the owner: Settings -> Pages -> Source: "GitHub Actions".
+# Builds on every push to main that touches the reader or the site (a check, no deploy); deploys when
+# run by hand (workflow_dispatch) or, once vars.WEB_AUTO_DEPLOY is "1", on those pushes too.
+name: web
+
+on:
+  workflow_dispatch:
+    inputs:
+      row_release:
+        description: "row network release in fmenegui/ecgdig-models"
+        default: row-step1
+      page_release:
+        description: "page network release in fmenegui/ecgdig-models"
+        default: page-v3
+  push:
+    branches: [main]
+    paths: ["web/**", "ecgdig/**", ".github/workflows/web.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ROW_RELEASE: ${{ inputs.row_release || 'row-step1' }}
+      PAGE_RELEASE: ${{ inputs.page_release || 'page-v3' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Fonts of the lead-label reader (ecgdig/ocr.py)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-freefont-ttf fonts-liberation fonts-dejavu-core
+      - name: Install
+        run: pip install -q -e ".[hybrid]" onnx onnxconverter-common pytest
+      - name: Networks from the public releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash benchmarks/fetch_model.sh "release:$ROW_RELEASE" m/row
+          bash benchmarks/fetch_model.sh "release:$PAGE_RELEASE" m/page
+          # the default networks are pinned: a changed asset must be a deliberate change here
+          if [ "$ROW_RELEASE" = row-step1 ]; then
+            echo "d01514f4d9e566ef5ca15887c77c81aa3af534186960b14059dd12b78905aeec  m/row/trace_seg.onnx" | sha256sum -c
+          fi
+          if [ "$PAGE_RELEASE" = page-v3 ]; then
+            echo "0a0aa97969372e80e9add238981d54e057a430316d23df2fdc2fec8d977d086e  m/page/page_best.onnx" | sha256sum -c
+          fi
+      - name: Tests of the site
+        run: python -m pytest -q tests/test_web.py tests/test_export.py
+      - name: Build
+        run: |
+          python web/build.py --out site \
+            --row-model m/row/trace_seg.onnx --row-meta m/row/meta.json --row-name "$ROW_RELEASE" \
+            --page-model m/page/page_best.onnx --page-name "$PAGE_RELEASE"
+          du -sh site site/*
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.WEB_AUTO_DEPLOY == '1')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

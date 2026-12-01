@@ -6,6 +6,13 @@ Notable changes of the package and of the repository. Every experiment and its n
 
 ## Unreleased
 
+- **The digitizer in the browser** (`web/`, `docs/web.md`): a static site that runs the hybrid
+  reader with Pyodide and ONNX Runtime Web, nothing uploaded; CSV/JSON/WFDB, a redrawn printout and
+  the traced page; PT/EN; built and deployed to GitHub Pages by `.github/workflows/web.yml`.
+- `ecgdig/export.py`: CSV, JSON (metadata without arrays), WFDB (format 16) and the redrawn 3x4+1
+  printout; the CLI writes its JSON with it. `column_runs` passes intp indices to `np.add.reduceat`
+  (int32 on wasm32; the same type as before on 64-bit machines, readings md5-identical).
+
 - **Default reading changed:** the beat registration across rows is off (`Config.row_register=False`;
   `True` restores it). Paired whole-database runs: PM-ECG-ID +0.26 dB on 3,283 ECGs (54.7%),
   Kaggle +0.03 dB on 3,510 images (39.9%), LITFL Einthoven closure 0.307 → 0.286. The golden

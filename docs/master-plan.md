@@ -46,14 +46,16 @@ Phase 1. A box is ticked only with its evidence (run ids, numbers with coverage,
   `row_model_run=release:row-step1 page_model_run=release:page-v3`.
 - [ ] **W. Public web digitizer** (owner's request, Dec 1): a site that takes an ECG image and returns
   the 12 leads (CSV, WFDB, JSON), the rectified page with the trace and a clean redrawn printout,
-  with the best model (hybrid: row-step1 + page-v3, both public since Dec 1). First a feasibility
-  probe of the whole reader in the browser (Pyodide + onnxruntime-web; free static hosting, the image
-  never leaves the device): md5 equal to the native reading, time per page. If it fails, a server
-  (Gradio on Hugging Face, which now needs a paid plan for apps with compute).
+  with the best model (hybrid: row-step1 + page-v3, both public since Dec 1). The owner chose the
+  browser (private, no server) over a server.
   - Probe (Dec 1, diary §14): the classical reader runs under Pyodide after one dtype fix,
-    3-4.4x slower than native (32-71 s per LITFL page on one thread), layouts equal, samples not
-    bit-identical (near ties, as across CPUs). Hybrid in the browser estimated at 1-2+ min per page:
-    the owner chooses between a server (fast, best model) and the browser (private, slow).
+    3-4.4x slower than native, layouts equal, samples not bit-identical (near ties, as across CPUs).
+  - [x] Site built and checked end to end in headless Chrome (Dec 1, diary §15, `docs/web.md`):
+    `web/`, `ecgdig/export.py`, `web.yml`, `tests/test_web.py`. Hybrid in the browser: synthetic
+    page 26.0 dB vs truth (native 25.7), LITFL 0002 37.6 dB against the native reading with equal
+    layout and NaN mask; 2.5-5 min per page on this 2-vCPU machine (networks ~2/3 of it).
+  - [ ] Publish: the owner turns on GitHub Pages (Settings -> Pages -> Source: GitHub Actions), then
+    `gh workflow run web.yml`. Check the WebGPU path on a real GPU (guarded by a self-test; unchecked).
 
 **Then (needs RunPod funds; balance 2.43 USD on Nov 29):**
 

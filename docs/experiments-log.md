@@ -902,3 +902,25 @@ No pod, no GPU, no money: everything ran on this machine (2 vCPU) and on the fre
   pause (another Xeon), so the stored golden outputs are no longer md5-exact here (syn_3x4p1_none
   0.87% of the samples, up to 0.048 mV; layouts equal): exactness of stored outputs holds only on
   the machine that made them, as recorded on Nov 29.
+
+## 15. Dec 1: the web digitizer (hybrid in the browser), end to end
+
+No change of the reading; no paid compute. Built with `web/build.py` (local runtime copies) and
+driven in headless Chrome 153 with Playwright on this session's 2-vCPU machine. Details in
+`docs/web.md`.
+
+- **Synthetic sample page** (`ecgdig/synth.py`, seed 7, 3x4+1, medium degradation), SNR against the
+  true signals: classical in the browser 22.2 dB (56 s, one thread) against 22.0 dB native with
+  OpenCV 5.0 (11 s) and 18.7 dB native with Pyodide's library versions (OpenCV 4.11); hybrid in the
+  browser 26.0 dB against 25.7 dB native (38 s); browser vs native hybrid 32.8 dB. Hybrid time: 303 s
+  on one thread (networks 235 s), 225 s with two threads and the COOP/COEP headers (networks 150 s),
+  202 s with two threads through the site's own service worker (networks 134 s). Float32 networks on
+  the CPU: networks 135 s instead of 150 s with float16; float16 kept (half the download).
+- **LITFL 0002, hybrid:** browser 164 s (networks 124 s, two threads, a native run in parallel)
+  against 55 s native; same layout and NaN mask, browser vs native 37.6 dB.
+- **WebGPU** with Chrome's software GPU (SwiftShader): the float16 kernels raised validation errors
+  and returned garbage (page quality 0.29 instead of 0.96) without failing. Fix: a self-test of each
+  network on a fixed input against the CPU reference in `config.json`; a disagreement (here a
+  relative error of 1.37) drops the GPU session. Not yet checked on a real GPU.
+- Load: ~18 s before the first reading (Pyodide, packages, fonts), plus the networks' 96 MB once.
+
