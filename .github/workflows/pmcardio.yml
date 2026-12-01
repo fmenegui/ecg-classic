@@ -45,12 +45,12 @@ on:
         default: ''
         type: string
       row_model_run:
-        description: 'Row network: run id of a gpu-train run (gen rowgen); its unet_best.pt becomes Config.row_model (optional)'
+        description: 'Row network: run id of a gpu-train run (gen rowgen), or release:<tag> of fmenegui/ecgdig-models (release:row-step1 = the default) (optional)'
         required: false
         default: ''
         type: string
       page_model_run:
-        description: 'Page-structure network: run id of a gpu-train run of hybrid/train_page.py (optional)'
+        description: 'Page-structure network: run id of a gpu-train run of hybrid/train_page.py, or release:<tag> (release:page-v3 = the default) (optional)'
         required: false
         default: ''
         type: string
@@ -107,7 +107,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download ${{ inputs.row_model_run }} -D row_dl
+          bash benchmarks/fetch_model.sh "${{ inputs.row_model_run }}" row_dl
           p=$(find row_dl -name unet_best.pt | head -1); [ -n "$p" ] || p=$(find row_dl -name unet.pt | head -1)
           o=$(find row_dl -name trace_seg.onnx | head -1)   # an ONNX row network (models-from-kaggle.yml)
           # its training metadata (xup) beside it: Config(row_xup=0) reads it
@@ -149,7 +149,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download ${{ inputs.page_model_run }} -D page_dl
+          bash benchmarks/fetch_model.sh "${{ inputs.page_model_run }}" page_dl
           mkdir -p model
           for f in $(find page_dl -name page_best.onnx) $(find page_dl -name page.onnx); do
             python -c "import onnxruntime as o, sys; o.InferenceSession(sys.argv[1])" "$f" && cp "$f" model/page.onnx && break

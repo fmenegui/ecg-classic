@@ -22,7 +22,7 @@ on:
         default: ''
         type: string
       row_model_run:
-        description: 'Run id whose artifact holds the row model (trace_seg.onnx or unet_best.pt)'
+        description: 'Row model: run id whose artifact holds trace_seg.onnx or unet_best.pt, or release:<tag> (release:row-step1 = the default)'
         required: false
         default: ''
         type: string
@@ -35,7 +35,7 @@ on:
         required: false
         default: ''
       page_model_run:
-        description: 'Run id of a gpu-train run of hybrid/train_page.py (page_best.onnx = Config.page_model)'
+        description: 'Page model: run id of a gpu-train run of hybrid/train_page.py (page_best.onnx), or release:<tag> (release:page-v3 = the default)'
         required: false
         default: ''
         type: string
@@ -85,7 +85,7 @@ jobs:
           mkdir -p model
           get() {   # run id, output name
             [ -z "$1" ] && return 0
-            gh run download "$1" -D "dl_$2"
+            bash benchmarks/fetch_model.sh "$1" "dl_$2"
             f=$(find "dl_$2" -name trace_seg.onnx | head -1)
             if [ -n "$f" ]; then cp "$f" "model/$2.onnx"; return 0; fi
             p=$(find "dl_$2" -name unet_best.pt | head -1)
@@ -104,7 +104,7 @@ jobs:
           # its training metadata (xup) beside it: Config(row_xup=0) reads it
           if [ -d dl_row ]; then mj=$(find dl_row -name meta.json | head -1); [ -n "$mj" ] && cp "$mj" model/row.json; fi
           if [ -n "${{ inputs.page_model_run }}" ]; then
-            gh run download "${{ inputs.page_model_run }}" -D dl_page
+            bash benchmarks/fetch_model.sh "${{ inputs.page_model_run }}" dl_page
             python -m pip install -q onnxruntime
             for f in $(find dl_page -name page_best.onnx) $(find dl_page -name page.onnx); do
               python -c "import onnxruntime as o, sys; o.InferenceSession(sys.argv[1])" "$f" && cp "$f" model/page.onnx && break

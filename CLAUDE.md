@@ -62,7 +62,9 @@ code on every push.
 - Kaggle competition data is never published: not in the repository, not in artifacts. Only
   `results.json`, `report.md`, `decomposition.json` and logs leave a pod or runner. The read signals
   next to the ground truth (`sig/`) are deleted. Real strips stay on the volume.
-- Weights trained on Kaggle pages never go to the public `fmenegui/ecgdig-models`.
+- Weights trained on Kaggle training images may go to the public `fmenegui/ecgdig-models` (owner's
+  decision, Dec 1, 2026), only through its `release-model.yml` with `kaggle_trained_ok=true`, which
+  adds the data attribution. The competition images and signals themselves are still never published.
 - PM-ECG-ID and LITFL are never used for training. One owner-approved exception (Nov 21): the
   diagnostic in `docs/experiments-log.md` (train on even Image IDs, test on odd only; the model is
   never a default, never released, never reported as our PM-ECG-ID result). Kaggle is split by record: the holdout

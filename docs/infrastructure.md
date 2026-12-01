@@ -412,8 +412,9 @@ safeguard; the troubleshooting guide lists them one by one.
     logs.
   - The read signals saved next to the ground truth (`sig/`) are deleted on the pod or runner.
   - Real strips stay on the volume.
-  - Weights trained on Kaggle pages stay in run artifacts (30-60 days), never in the public models
-    repository. `fmenegui/ecgdig-models`' release workflow refuses them.
+  - Weights trained on Kaggle training images may be released in the public models repository
+    (owner's decision, Dec 1, 2026): `release-model.yml` refuses them unless `kaggle_trained_ok` is
+    true, and then adds the data attribution.
 - **PM-ECG-ID and LITFL are never used for training.** The PM source ECGs are excluded from the
   PTB-XL bank by id and by lead-II match (`eval_pm_lead2.npz`); `ptbxl_bank.py` refuses to run
   without that file.
@@ -430,12 +431,15 @@ safeguard; the troubleshooting guide lists them one by one.
 
 - **`fmenegui/ecgdig-models`** (public): one release per model, with the ONNX file, the PyTorch
   checkpoint and `val.json`.
-  - Its workflow `release-model.yml` takes a training run id, downloads the artifact and refuses a
-    run whose log shows Kaggle pages (`realstrips`, `--real-dir`, `kaggle_zip`).
-  - Released so far: page v1, v2, v3; dewarp v1, v2.
-- **Row networks trained on real Kaggle strips** live only in run artifacts, which expire after
-  30-60 days. The current best, rowheavy3 (44653806160), expires around Dec 20. They need a private
-  home (a private repository or bucket): an open decision.
+  - Its workflow `release-model.yml` takes a training run id of `fmenegui/ecg-classic`
+    (`source_repo`), downloads the artifact and refuses a run whose log shows Kaggle pages
+    (`realstrips`, `--real-dir`, `kaggle_zip`) unless `kaggle_trained_ok` is true; `files` takes
+    `name:asset` to rename (`trace_seg.onnx:row.onnx meta.json:row.json`).
+  - Released so far: page v1, v2, v3; dewarp v1, v2; **row-step1** (the default row network, Dec 1,
+    2026, sha256 `d01514f4…aeec`).
+  - The evaluation workflows take `release:<tag>` wherever they take a model run id
+    (`benchmarks/fetch_model.sh`): the defaults are `row_model_run=release:row-step1` and
+    `page_model_run=release:page-v3`, which do not expire like run artifacts.
 
 ---
 

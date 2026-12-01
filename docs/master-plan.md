@@ -41,8 +41,15 @@ Phase 1. A box is ticked only with its evidence (run ids, numbers with coverage,
   step 9,000 (dev +0.28); decide `EXT_ON_D` + `ORIENT_PRIOR` (whole PM +0.04; note that the
   whole-database PM runs behind the current numbers had both on, while the library default has both
   off).
-- [ ] **A4. Page v3 for the workflows from the public release `page-v3`**: the artifact of run
-  45695258992 that `pmcardio.yml` and `kaggle-full.yml` use expires on Dec 2, 2026.
+- [x] **A4. Models for the workflows from the public releases** (Dec 1): `pmcardio.yml` and
+  `kaggle-full.yml` take `release:<tag>` (`benchmarks/fetch_model.sh`, tested); use
+  `row_model_run=release:row-step1 page_model_run=release:page-v3`.
+- [ ] **W. Public web digitizer** (owner's request, Dec 1): a site that takes an ECG image and returns
+  the 12 leads (CSV, WFDB, JSON), the rectified page with the trace and a clean redrawn printout,
+  with the best model (hybrid: row-step1 + page-v3, both public since Dec 1). First a feasibility
+  probe of the whole reader in the browser (Pyodide + onnxruntime-web; free static hosting, the image
+  never leaves the device): md5 equal to the native reading, time per page. If it fails, a server
+  (Gradio on Hugging Face, which now needs a paid plan for apps with compute).
 
 **Then (needs RunPod funds; balance 2.43 USD on Nov 29):**
 
@@ -63,7 +70,7 @@ template and the winners' code offline for labels only, request for the Ahus dat
   fillable (failures are whole rows or pages), and the current filler writes values outside the
   printed window of a lead.
 - [x] Flip TTA of the row network measured (Nov 28): PM dev +0.11, Kaggle dev −0.06; not adopted
-  until the row network is trained with flips (§4, finding 3).
+  (§4, finding 3: the default row network saw flipped strips on reused steps).
 
 ## 1. Verdict
 
@@ -178,9 +185,10 @@ dominate, where a small absolute error (0.5 mm drift) already costs many dB.
 2. **Row-network loss.** BCE with weight 20 on a sparse label (`train_gpu.py` l. 408 and 616), no
    signal loss. On Kaggle: column softmax with cross-entropy +1 dB (8th), SNR loss +1.6 dB (11th),
    soft-argmax with a signal loss "the largest gain" (26th).
-3. **No mirroring in training.** `gpu_aug` runs only with `--reuse > 1` (l. 554-607), so the row
-   network never saw a mirrored strip: that is why flip TTA hurt Kaggle. The 13th place gained
-   +0.6 dB with hflip alone. (Checked Nov 30.)
+3. **Mirroring in training only on reused steps.** `gpu_aug` (with random horizontal and vertical
+   flips) runs only with `--reuse > 1` (l. 554-607). Correction (Dec 1): the default row network
+   (step 1) was trained with `reuse: 3` (its `meta.json`), so it did see flipped strips on about
+   two steps in three; flip TTA still hurt Kaggle (−0.06). The 13th place gained +0.6 dB with hflip.
 4. **No EMA, no long schedule, a signal bank from PTB-XL only** (`hybrid/ptbxl/`).
 5. **Partial Einthoven fusion.** `einthoven_fuse` (l. 3088) makes two separate projections; it does
    not use the long II against aVR/aVL/aVF nor the 2-degree-of-freedom space of the six limb leads,
@@ -222,8 +230,7 @@ the diary and the pairing rule, the ArUco kit, documented infrastructure.
 (neutral); stronger blur and 1/32 in the row network (−0.19); a larger encoder at the same budget
 from ImageNet (−0.41); a learned restorer (−0.04; classical Wiener is better); dense dewarp without
 real labels (neutral); alignment to a QRS instant (−2.83) and the registration across rows; global
-priors and smoothing of confident samples; refusing leads with the current score; flip TTA without
-flips in training; filling limb leads as `fill_limb` does now (−0.28 on PM dev).
+priors and smoothing of confident samples; refusing leads with the current score; flip TTA on the current row network; filling limb leads as `fill_limb` does now (−0.28 on PM dev).
 
 ## 6. The board
 
@@ -400,8 +407,9 @@ Kaggle).
    trainings run.
 3. **Confirm the offline use** of the Kaggle template and the winners' code only to label (already in
    the owner's plan of Nov 25).
-4. **Licence of the Kaggle data:** possibly CC BY 4.0 (to check in the competition rules). If so, the
-   best weights can be published; if not, a public variant trained without Kaggle data.
+4. **Weights trained on Kaggle data: decided (Dec 1).** The owner decided to publish them; the
+   release carries the attribution (PTB-XL CC BY 4.0, ECG-Image-Kit / ECG-Image-Database, the
+   Kaggle training set). The competition rules' licence text was not checked from here.
 5. **Accept the PM split** (decision / held out) and the three-mode report.
 6. **Request the Ahus database** from the Open-ECG-Digitizer authors: 1,596 real images of 266 ECGs
    with the raw signal, available on request.
