@@ -50,6 +50,10 @@ Phase 1. A box is ticked only with its evidence (run ids, numbers with coverage,
   probe of the whole reader in the browser (Pyodide + onnxruntime-web; free static hosting, the image
   never leaves the device): md5 equal to the native reading, time per page. If it fails, a server
   (Gradio on Hugging Face, which now needs a paid plan for apps with compute).
+  - Probe (Dec 1, diary §14): the classical reader runs under Pyodide after one dtype fix,
+    3-4.4x slower than native (32-71 s per LITFL page on one thread), layouts equal, samples not
+    bit-identical (near ties, as across CPUs). Hybrid in the browser estimated at 1-2+ min per page:
+    the owner chooses between a server (fast, best model) and the browser (private, slow).
 
 **Then (needs RunPod funds; balance 2.43 USD on Nov 29):**
 

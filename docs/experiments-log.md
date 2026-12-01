@@ -881,3 +881,24 @@ No pod, no GPU, no money: everything ran on this machine (2 vCPU) and on the fre
 | Run | What | Result | Cost |
 |---|---|---|---|
 | 46329940887 / 46329943719 | PM dev / Kaggle dev, default + `fill_limb=True` (vs 46153916368 / 46153918791, the same models with registration off) | PM 300 ECGs (5%): **11.77 → 11.49 (−0.28)**, PCC 0.763 → 0.760, failed leads 9.4% → 9.4%, Kaggle metric on the PM leads 13.68 → 13.70; JPEG −0.39, blur +0.05. Kaggle 540 images (6.1%): 19.53 → 19.55 (+0.03), holdout ±0.00. The filling also writes derived values outside the printed window of a lead (e.g. aVR over 0-2.5 s of a 3x4 page), which the PM metric scores; **not adopted** | free |
+
+## 14. Dec 1: public weights; the reader in the browser (feasibility probe for the web digitizer)
+
+- **Weights published (owner's decision):** release `row-step1` in `fmenegui/ecgdig-models`
+  (release-model.yml run 46758202257; row.onnx sha256 d01514f4…aeec). The evaluation workflows now
+  take `release:row-step1` and `release:page-v3` (check run 46758589038, PM per_scenario=1).
+- **Classical reader under Pyodide 314.0.8** (Python 3.14 in WebAssembly; Node 22, one thread;
+  numpy 2.4.6, scipy 1.18.0, OpenCV 4.11, scikit-image 0.26): runs after one fix (`column_runs`
+  passed int64 indices to `np.add.reduceat`, which wants intp, int32 on wasm32; now intp, the same
+  type as before on 64-bit machines). Load 9-10 s once. Five LITFL pages (0002, 0005, 0017, 0050,
+  0081): 31.8 / 41.0 / 51.8 / 43.3 / 71.1 s against 7.3-24.6 s natively (3-4.4x slower). Layouts
+  equal on all five; against a native run with the same library versions, 6.7-17.3% of the samples
+  differ by more than 1e-3 mV (up to 1.15 mV) and the NaN mask differs on 2 of 5: the near-tie
+  sensitivity already seen across CPUs (§11), not a port error. The hybrid in the browser would add
+  the networks (onnxruntime-web) and the second reading: estimated 1-2+ min per page.
+- The intp fix keeps the reading: on this machine the parent commit's reader and the new one give
+  md5-identical outputs on syn_3x4p1_none, syn_3x4p1_med, LITFL 0050 and 0081 and their thread
+  variants (the differential check, run locally). This session's machine itself changed after a
+  pause (another Xeon), so the stored golden outputs are no longer md5-exact here (syn_3x4p1_none
+  0.87% of the samples, up to 0.048 mV; layouts equal): exactness of stored outputs holds only on
+  the machine that made them, as recorded on Nov 29.

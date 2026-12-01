@@ -802,7 +802,7 @@ def column_runs(B, D, ya, yb, xa, xb):
     # mass and centroid of each merged segment (gap pixels included), in float64
     Dt = np.zeros(w * h + 1, np.float64)
     Dt[:-1] = D[ya:yb, xa:xb].T.ravel()
-    idx = np.empty(2 * len(a_), np.int64)
+    idx = np.empty(2 * len(a_), np.intp)  # reduceat takes intp indices (int32 on wasm32)
     idx[0::2] = c_ * h + a_
     idx[1::2] = c_ * h + b_ + 1
     m = np.add.reduceat(Dt, idx)[0::2] + 1e-9
