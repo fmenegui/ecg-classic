@@ -1,5 +1,8 @@
 # The digitizer in the browser (`web/`)
 
+**Live: <https://fmenegui.com/ecg-classic/>** (GitHub Pages behind the owner's domain; also
+`https://fmenegui.github.io/ecg-classic/`, which redirects there).
+
 A static site that reads an ECG image with the default hybrid reader (row network `row-step1` +
 page network `page-v3`, both public in `fmenegui/ecgdig-models`) **entirely in the visitor's
 browser**: Python, NumPy, SciPy, OpenCV and scikit-image run in WebAssembly through
@@ -62,7 +65,7 @@ pytest tests/test_web.py
 
 ## Publish
 
-One-time, by the owner: **Settings → Pages → Source: GitHub Actions**. Then run `web.yml` by hand
+First published Dec 1, 2026 (web.yml run 46782727044). One-time, by the owner (done): **Settings → Pages → Source: GitHub Actions**. Then run `web.yml` by hand
 (`gh workflow run web.yml`); with the repository variable `WEB_AUTO_DEPLOY=1` every push to `main`
 that touches `ecgdig/` or `web/` redeploys. The workflow pins the sha256 of the default networks.
 Site size ~110 MB (two 48 MB networks; GitHub Pages allows 1 GB and ~100 GB of traffic a month, about

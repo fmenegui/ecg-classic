@@ -54,8 +54,10 @@ Phase 1. A box is ticked only with its evidence (run ids, numbers with coverage,
     `web/`, `ecgdig/export.py`, `web.yml`, `tests/test_web.py`. Hybrid in the browser: synthetic
     page 26.0 dB vs truth (native 25.7), LITFL 0002 37.6 dB against the native reading with equal
     layout and NaN mask; 2.5-5 min per page on this 2-vCPU machine (networks ~2/3 of it).
-  - [ ] Publish: the owner turns on GitHub Pages (Settings -> Pages -> Source: GitHub Actions), then
-    `gh workflow run web.yml`. Check the WebGPU path on a real GPU (guarded by a self-test; unchecked).
+  - [x] Published Dec 1 at https://fmenegui.com/ecg-classic/ (web.yml run 46782727044). Checked live
+    in headless Chrome: hybrid on the sample page 211 s (networks 142 s, CPU, two threads through the
+    service worker, runtime from jsDelivr), 25.7 dB vs truth, 12 of 12 leads.
+  - [ ] Check the WebGPU path on a real GPU (guarded by a self-test; unchecked), then close W.
 
 **Then (needs RunPod funds; balance 2.43 USD on Nov 29):**
 

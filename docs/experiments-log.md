@@ -923,4 +923,7 @@ driven in headless Chrome 153 with Playwright on this session's 2-vCPU machine. 
   network on a fixed input against the CPU reference in `config.json`; a disagreement (here a
   relative error of 1.37) drops the GPU session. Not yet checked on a real GPU.
 - Load: ~18 s before the first reading (Pyodide, packages, fonts), plus the networks' 96 MB once.
-
+- **Published** at https://fmenegui.com/ecg-classic/ (web.yml run 46782727044, after the owner turned
+  on GitHub Pages). Live check, headless Chrome, sample page (rendered on the runner, so not the same
+  JPEG as the local one): hybrid 211 s (networks 142 s, CPU, two threads, runtime from jsDelivr),
+  25.7 dB vs truth, 12 of 12 leads, page quality 0.91.

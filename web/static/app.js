@@ -163,7 +163,7 @@ function onMessage(m) {
 }
 
 function send(job) {
-  setStage("reading", 0, null);
+  setStage(job.networks ? "models" : "reading", 25, job.networks ? "h_models" : "h_reading");
   worker.postMessage({ type: "read", file: job.bytes, name: job.name, networks: job.networks }, [job.bytes]);
 }
 
