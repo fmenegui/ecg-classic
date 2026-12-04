@@ -1,0 +1,227 @@
+{
+ "source": "Dr. Smith's ECG blog (CC BY-NC 4.0); images not copied here",
+ "note": "test only: never for training; PMcardio renderings never used as labels (docs/pmcardio-study.md)",
+ "reader": "hybrid default (row-step1 + page-v3), Dec 3, 2026",
+ "cases": [
+  {
+   "case": "3074_00",
+   "post": "https://drsmithsecgblog.com/see-what-pm-cardio-digitization-can-do/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2024/02/FullSizeRender.jpg",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2024/02/IMG_2767.jpg",
+   "ecgdig_dec3": {
+    "layout": "3x2-limb",
+    "verdict": "fails"
+   }
+  },
+  {
+   "case": "4341_04",
+   "post": "https://drsmithsecgblog.com/a-50-something-with-chest-pain-what-to-2/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/03/Baseline20ECG-1.jpg",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/03/Figure-12020ECGs-12203-30.32-2023-USE.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+1",
+    "verdict": "plausible"
+   }
+  },
+  {
+   "case": "28793_00",
+   "post": "https://drsmithsecgblog.com/this-was-sent-to-me-what-is-the-diagnosis/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2026/08/From-ARF-guess-the-K.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2026/08/Figure-1-ECG-1-PMcardio-8-6.32-2026-labeled-USE.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+1",
+    "verdict": "plausible"
+   }
+  },
+  {
+   "case": "4204_01",
+   "post": "https://drsmithsecgblog.com/a-30-something-woman-with-heart-score/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/05/2nd20ECG20of20CTCA20young20woman.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/05/Figure-12020ECGs-12205-8.51-2023-USE.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+2",
+    "verdict": "partly"
+   }
+  },
+  {
+   "case": "4204_02",
+   "post": "https://drsmithsecgblog.com/a-30-something-woman-with-heart-score/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/05/3rd20ECG20of20CTCA20young20woman20now20with20STE.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/05/Figure-12020ECGs-12205-8.51-2023-USE.png",
+   "ecgdig_dec3": {
+    "layout": "3x2-limb",
+    "verdict": "fails"
+   }
+  },
+  {
+   "case": "3545_03",
+   "post": "https://drsmithsecgblog.com/what-do-you-think-of-this-ecg-that-was/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/11/tough20RBBB20case20old20ECG20found.jpg",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/11/Figure-12020ECG-120labeled2010-21.1-2023-USE.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+2",
+    "verdict": "partly"
+   }
+  },
+  {
+   "case": "4377_00",
+   "post": "https://drsmithsecgblog.com/watch-what-happens-when-you-teach/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/03/ecg1.jpg",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/03/Side20by20Side20enlarged.png",
+   "ecgdig_dec3": {
+    "layout": "rows",
+    "verdict": "fails"
+   }
+  },
+  {
+   "case": "31123_02",
+   "post": "https://drsmithsecgblog.com/a-man-in-his-40s-with-chest-pain-and-normal-findings-per-ems-machine-read/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2026/11/IMG_7042.jpeg",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2026/11/Screenshot-2026-11-10-at-9.37.42-AM.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+1",
+    "verdict": "plausible"
+   }
+  },
+  {
+   "case": "21355_01",
+   "post": "https://drsmithsecgblog.com/chest-pain-serial-ecgs-stemi-negative-first-troponin-normal-cancel-cath-lab-activation-exemplary-care-by-an-emergency-physician/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2025/11/mm2.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2025/11/QUEEN-EXPLAINS-NOV-2025.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+1",
+    "verdict": "plausible"
+   }
+  },
+  {
+   "case": "4407_00",
+   "post": "https://drsmithsecgblog.com/severe-chest-pain-on-ed-arrival-after/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/03/Prehospital20ECG20with20Diagnostic20TWI.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/03/ECG-120SSmith20Draft.png",
+   "ecgdig_dec3": {
+    "layout": "3x4",
+    "verdict": "plausible"
+   }
+  },
+  {
+   "case": "16884_00",
+   "post": "https://drsmithsecgblog.com/a-35-year-old-woman-with-this-post-rosc-ecg-what-does-shark-fin-morphology-mean/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2025/07/sharky.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2025/07/lateral-leads.png",
+   "ecgdig_dec3": {
+    "layout": "6x2",
+    "verdict": "plausible"
+   }
+  },
+  {
+   "case": "17421_03",
+   "post": "https://drsmithsecgblog.com/chest-pain-this-ecg-and-an-undetectable-troponin-after-6-hours-of-pain/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2025/07/9-months-ago-from-WS.jpg",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2025/08/repeat-ECG-from-WS-queen-explains.png",
+   "ecgdig_dec3": {
+    "layout": "rows",
+    "verdict": "fails"
+   }
+  },
+  {
+   "case": "30544_00",
+   "post": "https://drsmithsecgblog.com/acute-pulmonary-edema-why/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2026/10/Initial-ECG-from-AM.jpeg",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2026/10/Figure-1-ECG-1-zLabeled-10-17.22-2026-USE.png",
+   "ecgdig_dec3": {
+    "layout": "6x2",
+    "verdict": "plausible"
+   }
+  },
+  {
+   "case": "4102_00",
+   "post": "https://drsmithsecgblog.com/another-myocardial-wall-is-sacrificed/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/05/Chest20Pain20number20120de20Winter.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/05/ECG-12020PMcardio205-30.24-2023.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+1",
+    "verdict": "plausible"
+   }
+  },
+  {
+   "case": "3986_00",
+   "post": "https://drsmithsecgblog.com/this-was-texted-to-me-80-something/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/07/Nice20RVH20from20AL20June202023.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/07/Figure-12020ECG-120207-5.22-2023-USE20copy.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+1",
+    "verdict": "limb leads wrong"
+   }
+  },
+  {
+   "case": "4556_00",
+   "post": "https://drsmithsecgblog.com/unconscious-stemi-criteria-activate/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/01/hypothermia1.jpg",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/01/Figure-22020ECGs-122012-16.22-2022-USE20copy.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+2",
+    "verdict": "partly"
+   }
+  },
+  {
+   "case": "3858_00",
+   "post": "https://drsmithsecgblog.com/a-woman-in-her-70s-with-chest-pain/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/08/IMG-2081.jpg",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/08/Figure-12020ECG-1208-16.22-2023-USE.png",
+   "ecgdig_dec3": {
+    "layout": "rows",
+    "verdict": "fails"
+   }
+  },
+  {
+   "case": "1419_01",
+   "post": "https://drsmithsecgblog.com/abdominal-pain-in-middle-aged-patient/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2025/01/AK20case20texted20to20me20Dec2015202024.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2025/01/Queen20gets20it20AK20case.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+3",
+    "verdict": "plausible"
+   }
+  },
+  {
+   "case": "17808_00",
+   "post": "https://drsmithsecgblog.com/an-80-year-old-with-chest-pain-and-a-wide-qrs-should-you-give-thrombolytics/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2025/04/IMG_2160.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2025/09/Queen-on-old-IVCD-case.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+1-cabrera",
+    "verdict": "wrong structure"
+   }
+  },
+  {
+   "case": "3925_04",
+   "post": "https://drsmithsecgblog.com/a-man-in-his-70s-with-weakness-and/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2023/07/25.1610.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2023/07/Figure-12020ECGs-12207-21.22-2023-USE.png",
+   "ecgdig_dec3": {
+    "layout": "6x2+3",
+    "verdict": "fails"
+   }
+  },
+  {
+   "case": "2542_04",
+   "post": "https://drsmithsecgblog.com/60-year-old-with-chest-pain-stemi/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2024/07/EMS-OMI5.png",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2024/07/EMS-OMI4.png",
+   "ecgdig_dec3": {
+    "layout": "3x4",
+    "verdict": "plausible"
+   }
+  },
+  {
+   "case": "26208_00",
+   "post": "https://drsmithsecgblog.com/do-not-interrupt-the-physician-to-show-him-her-this-normal-ecg-unless-he-she-uses-the-queen-of-hearts/",
+   "original": "https://drsmithsecgblog.com/wp-content/uploads/2026/04/Case-from-HM-2.jpg",
+   "pmcardio": "https://drsmithsecgblog.com/wp-content/uploads/2026/04/Queen-interp-of-this-normal-ECG-2.png",
+   "ecgdig_dec3": {
+    "layout": "3x4+3",
+    "verdict": "plausible"
+   }
+  }
+ ]
+}

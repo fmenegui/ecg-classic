@@ -927,3 +927,13 @@ driven in headless Chrome 153 with Playwright on this session's 2-vCPU machine. 
   on GitHub Pages). Live check, headless Chrome, sample page (rendered on the runner, so not the same
   JPEG as the local one): hybrid 211 s (networks 142 s, CPU, two threads, runtime from jsDelivr),
   25.7 dB vs truth, 12 of 12 leads, page quality 0.91.
+
+## 16. Dec 3: PMcardio's digitizations on Dr. Smith's blog (local, free)
+
+22 hard originals from the blog (faxes, shadows, curled paper, screens, two-photo ECGs) with
+PMcardio's rendering in the same post, read with the hybrid default on this machine (11-141 s per
+page). No ground truth; judged by eye against PMcardio: ~11 of 22 plausible, 3 partly, **8 fail, all
+in the structure** (`rows` with no 12-lead output on 3, `3x2-limb` on 2, wrong layouts); the two faxes
+also have a grid as dark as the trace. Evidence, PMcardio's method and a proposed strategy in
+`docs/pmcardio-study.md`; cases in `benchmarks/pmcardio_blog/cases.json` (test only).
+
