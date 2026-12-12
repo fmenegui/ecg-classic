@@ -937,3 +937,40 @@ in the structure** (`rows` with no 12-lead output on 3, `3x2-limb` on 2, wrong l
 also have a grid as dark as the trace. Evidence, PMcardio's method and a proposed strategy in
 `docs/pmcardio-study.md`; cases in `benchmarks/pmcardio_blog/cases.json` (test only).
 
+
+## 17. Dec 12: local grid retry, repeated calibration and assisted selection
+
+Experimental, CPU only, off by default. Base 9eda9a8. No new reference signal
+evaluation. These PM-ECG-ID inputs were selected during debugging, so treat them
+as development examples. No new comparison with a commercial digitizer.
+
+* `geometry.DENSE_GRID_RETRY=True` retries only when fewer than 20% of the
+  default 10 mm windows have both quality scores above 0.25. The retry uses
+  4 mm windows every 2 mm, requires one connected region covering at least
+  20% of vertices and rejects large displacement gradients. On the bent photo
+  of 29 the connected support was 23.3%. After applying the field to the
+  polynomial output alone (cubic remap, fixed paper mask), the original 10 mm
+  quality test passed at 19.56% of vertices vs 6.62% before. For 6 mm windows
+  every 5 mm, 24.10% vs 16.13%. An earlier taper inside the support worsened
+  the 10 mm figure to 5.92% and was discarded. On the crumpled photo of 94
+  the largest retry component was only 7.53%, so the retry abstained.
+  These measure periodicity, which cannot detect whole-cell errors. On noisy
+  synthetic grids with known x/y shear of 8%, 10%, 12% the central 500 px
+  square had vector RMS error of 0.14, 0.21, 0.30 mm vs 1.63, 2.04, 2.45 mm
+  with no local correction. A wrong field already accepted by the coarse
+  pass is outside the scope of this retry.
+* `digitize.PAIRED_PULSE_GAP=True` extends a single common cut only when
+  repeated pulses, a detached start and equal remaining widths agree. On
+  digital 41, the classical pass at 10 px/mm cut [1452,1648) instead of
+  [1452,1551). The span went from 260.03 to 250.33 mm at printed 25 mm/s.
+  The 388 ms removed are an input geometry change, not measured signal accuracy.
+* `digitize.ASSISTED_TIME_MARGIN=True` uses the ordinary score margin when
+  a supplied layout masks a duration disagreement and only the classical
+  branch assumed duration. Replaying the rounded branch scores of digital
+  45 (0.9716 and 0.9752) switches the choice to network. This unit test
+  bypasses inference. The selected 12 s estimate still needs verification.
+
+Run each flag separately via ECGDIG_FLAGS. Local checks use
+`python -m pytest tests/test_digitize_units.py tests/test_grid_retry.py tests/test_synthetic.py`.
+Before enabling defaults, evaluate on unseen pages, stratify by print format,
+record abstentions and compare paired lead-level errors and failure rates.

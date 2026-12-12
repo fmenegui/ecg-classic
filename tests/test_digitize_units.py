@@ -267,3 +267,46 @@ def test_both_readings_fail_raise(tmp_path, monkeypatch):
     for kw in (dict(ink_model=bad), dict(page_model=bad), dict(dewarp_model=bad)):
         with pytest.raises(RuntimeError):
             digitize(np.full((80, 80, 3), 255, np.uint8), Config(photo_norm=False, **kw))
+
+
+def test_paired_pulse_origin():
+    rows = [150, 350, 550]
+    B = np.zeros((700, 1650), bool)
+    for y in rows:
+        for x in (50, 850):
+            pulse(B, x + 21, y)
+            B[y, x + 100 : x + 700] = True
+    ext = [(50, 1549)] * 3
+    gaps = dg._column_gaps(B, rows, ext, 110, R)
+    assert gaps == [(750, 850)]
+    assert dg._paired_pulse_gap(B, rows, ext, 110, R, gaps) == [(750, 950)]
+    # An attached waveform, a missing pulse or unequal widths must not lose samples.
+    assert dg._paired_pulse_gap(B, rows, [(50, 1500)] * 3, 110, R, gaps) == gaps
+    B[150, 940:951] = True
+    assert dg._paired_pulse_gap(B, rows, ext, 110, R, gaps) == gaps
+    B[:250, 850:950] = False
+    assert dg._paired_pulse_gap(B, rows, ext, 110, R, gaps) == gaps
+
+
+@pytest.mark.parametrize(
+    "enabled,layout,assumed,seconds,chosen",
+    [
+        (False, "6x2", False, 12, "classical"),
+        (True, "6x2", False, 12, "network"),
+        (True, "auto", False, 12, "classical"),
+        (True, "6x2", True, 12, "classical"),
+        (True, "6x2", False, 10, "classical"),
+    ],
+)
+def test_assisted_time_margin(monkeypatch, enabled, layout, assumed, seconds, chosen):
+    def read(img, cfg, debug):
+        if cfg.page_model:
+            return dict(layout="6x2", duration_s=seconds, duration_assumed=assumed, score=0.9752)
+        return dict(layout="6x2", duration_s=10, duration_assumed=True, score=0.9716)
+
+    monkeypatch.setattr(dg, "ASSISTED_TIME_MARGIN", [enabled])
+    monkeypatch.setattr(dg, "_digitize_once", read)
+    monkeypatch.setattr(dg, "_reading_score", lambda r: r["score"])
+    cfg = Config(layout=layout, page_model="dummy", photo_norm=False, orient_check=False)
+    result = digitize(np.zeros((80, 80, 3), np.uint8), cfg)
+    assert result["page_select"]["chosen"] == chosen

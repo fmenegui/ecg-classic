@@ -599,6 +599,56 @@ def _label_gaps(B, rows, ext, half, R):
     return None
 
 
+def _paired_pulse_gap(B, rows, ext, half, R, gaps):
+    """Extend one common gutter through a repeated, detached calibration block."""
+    from .extract import find_pulses
+
+    if not gaps or len(gaps) != 1 or len(rows) < 3 or not all(ext):
+        return gaps
+    a, b = gaps[0]
+    left, right = _trace_span(ext)
+    ys = np.asarray(rows, float)
+    pulses = find_pulses(B, R)
+    occ = np.zeros(B.shape[1], bool)
+    for y in rows:
+        occ |= B[max(0, int(y - half)) : int(y + half)].any(0)
+
+    def block(x):
+        # Find the empty strip AFTER the pulse foot. A pulse attached to the
+        # waveform gives no unambiguous edge, so leave it alone.
+        hits = {}
+        for p in pulses:
+            i = int(np.argmin(abs(ys - p["foot"])))
+            if abs(ys[i] - p["foot"]) <= half and x <= p["x_start"] <= x + 3 * R:
+                hits[i] = (p["x_start"] - x, p["x_end"] - x)
+        if len(hits) < max(3, np.ceil(len(rows) * 0.67)):
+            return None
+        offsets = np.asarray(list(hits.values()))
+        if np.ptp(offsets, axis=0).max() > R:
+            return None
+        end = int(x + offsets[:, 1].max())
+        stop = min(int(x + 15 * R), len(occ))
+        while end < stop and occ[end]:
+            end += 1
+        start = end
+        while start < stop and not occ[start]:
+            start += 1
+        if start >= stop or start - end < 0.5 * R:
+            return None
+        return hits, start
+
+    first, second = block(left), block(b)
+    if first is None or second is None:
+        return gaps
+    common = first[0].keys() & second[0].keys()
+    if len(common) < 3 or any(np.max(np.abs(np.subtract(first[0][i], second[0][i]))) > R for i in common):
+        return gaps
+    x, y = first[1], second[1]
+    if abs((x - left) - (y - b)) > R or abs((a - x) - (right + 1 - y)) > R:
+        return gaps
+    return [(a, y)]
+
+
 def _mid_pulse_cuts(B, rows, ext, half, R):
     """Calibration pulses printed again at the start of each column (a pulse between the
     columns of every row): [(x0, x1)] stretches to remove (pulse + blank margins), or None.
@@ -1001,6 +1051,8 @@ HALF_ALONE = [True]
 LONE_PULSE = [0.10]  # tolerance; 0 = never on a single row
 # pulses printed apart from the trace measured as a column when <= 1 row found its pulse
 PCOL_GAIN = [True]
+ASSISTED_TIME_MARGIN = [False]
+PAIRED_PULSE_GAP = [False]
 MID_PULSE_CUT = [True]
 _PULSE_RETRY = [True]
 RIGHT_ANCHOR = [True]
@@ -1838,6 +1890,19 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
         # same layout from both: the network only changed where the rows lie, and the classical
         # rows are the better default (clean renders); it must then be clearly better
         same = rc is not None and rn is not None and rc.get("layout") == rn.get("layout")
+        # A supplied layout can hide a real disagreement about the time axis.
+        # If only the classical branch had to invent a duration, let the two
+        # scores compete with the normal margin. Keep explicit overrides.
+        if (
+            ASSISTED_TIME_MARGIN[0]
+            and same
+            and cfg.layout != "auto"
+            and not cfg.duration
+            and rc.get("duration_assumed")
+            and rn.get("duration_assumed") is False
+            and rc.get("duration_s") != rn.get("duration_s")
+        ):
+            same = False
         margin = cfg.page_margin_same if same else cfg.page_margin
         if rc is not None and rn is not None and _drops_rhythm(rc.get("layout"), rn.get("layout")):
             margin = max(margin, cfg.page_margin_rhythm)
@@ -2189,6 +2254,8 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     col_cut = None
     if COL_GAP[0] and len(rows) >= 2:
         cg = _column_gaps(B, rows, ext, half, R, max_mm=25.0 if GAP_WIDE[0] else 15.0)
+        if cg and PAIRED_PULSE_GAP[0]:
+            cg = _paired_pulse_gap(B, rows, ext, half, R, cg)
         if not cg and MID_PULSE_CUT[0]:
             cg = _mid_pulse_cuts(B, rows, ext, half, R)
         if not cg and LABEL_GAPS[0]:

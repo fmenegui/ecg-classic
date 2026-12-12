@@ -933,6 +933,9 @@ def _fill_nan(F: np.ndarray, W: np.ndarray, sigma: float) -> np.ndarray:
     return np.where(den > 1e-6, num / np.maximum(den, 1e-6), 0.0)
 
 
+DENSE_GRID_RETRY = [False]
+
+
 def _local_field(out, pap, R, cell_mm: float = 5.0, tile_mm: float = 10.0):
     """Local residual of the 1 mm grid on a mesh of 5 mm cells, after the polynomial.
 
@@ -947,6 +950,17 @@ def _local_field(out, pap, R, cell_mm: float = 5.0, tile_mm: float = 10.0):
     H, W = G.shape
     step, tile = int(round(cell_mm * R)), int(round(tile_mm * R))
     P = _tile_phases(G, R, tile, step)
+    retry = (
+        DENSE_GRID_RETRY[0]
+        and (cell_mm, tile_mm) == (5.0, 10.0)
+        and R >= 4
+        and (P[..., 2:4].min(axis=2) > 0.25).mean() < 0.2
+    )
+    if retry:
+        # A crease can cancel the Fourier coefficient across a 10 mm window.
+        # Keep the original quality threshold and require connected support.
+        step = round(2 * R)
+        P = _tile_phases(G, R, round(4 * R), step)
     phx, phy, qx, qy, cx, cy = [P[..., k] for k in range(6)]
     if P.shape[0] < 3 or P.shape[1] < 3:
         return None
@@ -960,6 +974,8 @@ def _local_field(out, pap, R, cell_mm: float = 5.0, tile_mm: float = 10.0):
         return None
     big = 1 + int(np.argmax(np.bincount(lab.ravel())[1:]))
     good = lab == big
+    if retry and good.mean() < 0.2:
+        return None
     fields = []
     for ph, qq in ((phx, qx), (phy, qy)):
         d = (ph + R / 2) % R - R / 2  # signed (wrapped) residual
@@ -979,16 +995,27 @@ def _local_field(out, pap, R, cell_mm: float = 5.0, tile_mm: float = 10.0):
         fields.append((u, u - med))
     w = np.where(good, q, 0).astype(np.float32)
     rms = float(np.sqrt(np.nanmean(fields[0][0] ** 2 + fields[1][0] ** 2)) / R)
-    miss = cv2.GaussianBlur(w, (0, 0), 0.7) < 1e-3
-    sm = [np.where(miss, 0.0, _fill_nan(u, w, 0.7)) for u, _ in fields]  # smooth phase noise
-    # Shrinkage (Wiener) by the field's own noise: on flat paper the residual after the
-    # polynomial is < 0.01 mm and the measured field is almost only noise, and 0.03 mm of
-    # horizontal error on a steep QRS already costs ~0.06 mV. Only what stands out from the noise is applied (creases: 0.3–2 mm).
-    rough = np.concatenate([r[np.isfinite(r)] for _, r in fields])
-    sigma = 1.4826 * np.median(np.abs(rough)) if rough.size else 0.0
-    tau = max(3.0 * sigma, 0.05 * R)
-    mag2 = sm[0] ** 2 + sm[1] ** 2
-    gain = cv2.GaussianBlur((mag2 / (mag2 + tau**2)).astype(np.float32), (0, 0), 0.7)
+    if retry:
+        # A jump to zero at the edge of a hole can fold the remap. Taper the
+        # correction over several vertices and reject ambiguous phase wraps.
+        distance = cv2.distanceTransform((~good).astype(np.uint8), cv2.DIST_L2, 5)
+        taper = np.maximum(0, 1 - distance / 10)
+        sm = [cv2.GaussianBlur(_fill_nan(u, w, 2.3) * taper, (0, 0), 1.1) for u, _ in fields]
+        gain = 1.0
+        for field in sm:
+            if not np.isfinite(field).all() or max(np.abs(np.diff(field, axis=i)).max() for i in (0, 1)) > 0.45 * step:
+                return None
+    else:
+        miss = cv2.GaussianBlur(w, (0, 0), 0.7) < 1e-3
+        sm = [np.where(miss, 0.0, _fill_nan(u, w, 0.7)) for u, _ in fields]  # smooth phase noise
+        # Shrinkage (Wiener) by the field's own noise: on flat paper the residual after the
+        # polynomial is < 0.01 mm and the measured field is almost only noise, and 0.03 mm of
+        # horizontal error on a steep QRS already costs ~0.06 mV. Only what stands out from the noise is applied (creases: 0.3–2 mm).
+        rough = np.concatenate([r[np.isfinite(r)] for _, r in fields])
+        sigma = 1.4826 * np.median(np.abs(rough)) if rough.size else 0.0
+        tau = max(3.0 * sigma, 0.05 * R)
+        mag2 = sm[0] ** 2 + sm[1] ** 2
+        gain = cv2.GaussianBlur((mag2 / (mag2 + tau**2)).astype(np.float32), (0, 0), 0.7)
     dense = []
     for f in sm:
         f = f * gain
