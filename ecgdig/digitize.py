@@ -1053,6 +1053,7 @@ LONE_PULSE = [0.10]  # tolerance; 0 = never on a single row
 PCOL_GAIN = [True]
 ASSISTED_TIME_MARGIN = [False]
 PAIRED_PULSE_GAP = [False]
+PAIRED_LEFT_ANCHOR = [False]
 MID_PULSE_CUT = [True]
 _PULSE_RETRY = [True]
 RIGHT_ANCHOR = [True]
@@ -1555,6 +1556,13 @@ def _estimate_speed(B, D, rows, R, x_left, width_px, return_scores=False):
     # 25 mm/s is the overwhelming default: 50 only with clear evidence
     v = 50.0 if sc[50.0] - sc[25.0] > 1.0 else 25.0
     return (v, sc) if return_scores else v
+
+
+def _paired_end_votes(xl, xe, R, paired_anchor):
+    """A cut through repeated calibration must not move a well-defined left edge."""
+    if paired_anchor and len(xl) >= 3 and np.ptp(xl) < 0.5 * R:
+        return []
+    return xe
 
 
 def _vote_x0(xl, xe, rad, span_px, R, weak=()):
@@ -2252,10 +2260,13 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     # split the trace into equal columns. Time is continuous from one column to the next, so
     # the gap is removed from the image (B, D and the rectified one) and the rest sees a continuous trace
     col_cut = None
+    paired_anchor = False
     if COL_GAP[0] and len(rows) >= 2:
         cg = _column_gaps(B, rows, ext, half, R, max_mm=25.0 if GAP_WIDE[0] else 15.0)
         if cg and PAIRED_PULSE_GAP[0]:
-            cg = _paired_pulse_gap(B, rows, ext, half, R, cg)
+            extended = _paired_pulse_gap(B, rows, ext, half, R, cg)
+            paired_anchor = PAIRED_LEFT_ANCHOR[0] and extended != cg
+            cg = extended
         if not cg and MID_PULSE_CUT[0]:
             cg = _mid_pulse_cuts(B, rows, ext, half, R)
         if not cg and LABEL_GAPS[0]:
@@ -2411,7 +2422,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
 
     # ------------------------------------------------------- time origin
     xl, xe, wk_ = _origin_cands(D, B, rows, ext, pulses, half, lev0, R, lw0 / 2)
-    x0 = _vote_x0(xl, xe, lw0 / 2, span_px, R, weak=wk_)
+    x0 = _vote_x0(xl, _paired_end_votes(xl, xe, R, paired_anchor), lw0 / 2, span_px, R, weak=wk_)
     if x0 is None:
         x0 = float(np.median([e[0] for e in ext if e])) if any(ext) else 0.0
     # beat registration: quick trace of each full row -> QRS -> affine per row
@@ -2806,7 +2817,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     # final time origin with the measured 50% level and radius
     lev = 0.5 * dfull
     xl, xe, wk_ = _origin_cands(D, B, rows, ext, pulses, half, lev, R, rad)
-    x0f = _vote_x0(xl, xe, rad, span_px, R, weak=wk_)
+    x0f = _vote_x0(xl, _paired_end_votes(xl, xe, R, paired_anchor), rad, span_px, R, weak=wk_)
     if x0f is not None:
         x0 = float(x0f)
     xlr, _, wkr = _edge_rows(D, B, rows, ext, pulses, half, lev, R, rad, return_weak=True)

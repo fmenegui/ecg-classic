@@ -974,3 +974,33 @@ Run each flag separately via ECGDIG_FLAGS. Local checks use
 `python -m pytest tests/test_digitize_units.py tests/test_grid_retry.py tests/test_synthetic.py`.
 Before enabling defaults, evaluate on unseen pages, stratify by print format,
 record abstentions and compare paired lead-level errors and failure rates.
+
+## 18. Dec 12: local phase gradients and paired origin
+
+Experimental follow-up to §17, kept separate from its frozen automatic reader.
+CPU only, no training. Both switches default off.
+
+* With `digitize.PAIRED_PULSE_GAP=True`, `digitize.PAIRED_LEFT_ANCHOR=True`
+  excludes end votes only after a verified extension if at least three real
+  starts agree to within 0.5 mm. Before the extension, both edges disagreed
+  and the left edge won. Removing 97 px made the end votes close enough for
+  the two sides to be averaged. This shifted the origin of the first column.
+  On development case digital 41, cross-correlation against the original
+  reader now finds 0 ms displacement on all six limb leads and 388 ms on
+  all six chest leads (previously 8 and 396 ms). These are shifts between
+  predictions. They do not establish absolute alignment with the recording.
+* `geometry.GRID_GRADIENT=True` is a last attempt when the cell fit
+  abstains. Fit local phase differences by weighted least squares with a
+  Neumann Poisson solver, invert the sampling map, compose up to two passes,
+  and require improved periodicity at the original window size. The slope
+  guard rejects steep fields. On the crumpled photo of 94, the fraction of
+  reliable windows on the intermediate grid map rose from 4.46% to 21.21%
+  at 10 mm, from 11.68% to 22.06% at 6 mm, and from 2.67% to 20.35% at
+  13 mm. This diagnostic does not measure waveform accuracy, and cannot
+  detect a consistent error of one or more grid periods.
+* Synthetic geometry controls in tests/test_grid_retry.py: vector RMS
+  0.015, 0.017, 0.011 mm at 8%, 10%, 12% shear, and 0.050 mm on the
+  curved grid split by two blank strips. A stronger sinusoidal deformation
+  (amplitude 11 px) gave 0.44 mm. At 13 and 16 px the retry abstained.
+  The switches were exercised together with §17 in the synthetic, grid
+  and digitize unit suites. 37 passed. This is development evidence only.

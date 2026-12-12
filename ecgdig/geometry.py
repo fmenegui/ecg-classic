@@ -716,6 +716,13 @@ def rectify(
         cx_ = cy_ = None
         if nonrigid == "cell" and mx is not None:
             loc = _local_field(out_p, pap_p, R)
+            if loc is None and GRID_GRADIENT[0] and R >= 4:
+                from .gridgradient import recover
+
+                residual = grid_map(out_p, pap_p)
+                phases = _tile_phases(residual, R, round(10 * R), round(5 * R))
+                loc = recover(residual, R, (phases[..., 2:4].min(-1) > 0.25).mean())
+                del residual
             # only apply the local field when it stands out from flat paper: on scans and
             # synthetic pages without folds the local residual stays at 0.01-0.04 mm (phase
             # noise) and applying it only moves marginal decisions; creases and photos give 0.09-0.7 mm
@@ -934,6 +941,7 @@ def _fill_nan(F: np.ndarray, W: np.ndarray, sigma: float) -> np.ndarray:
 
 
 DENSE_GRID_RETRY = [False]
+GRID_GRADIENT = [False]
 
 
 def _local_field(out, pap, R, cell_mm: float = 5.0, tile_mm: float = 10.0):

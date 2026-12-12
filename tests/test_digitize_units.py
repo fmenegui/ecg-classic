@@ -310,3 +310,14 @@ def test_assisted_time_margin(monkeypatch, enabled, layout, assumed, seconds, ch
     cfg = Config(layout=layout, page_model="dummy", photo_norm=False, orient_check=False)
     result = digitize(np.zeros((80, 80, 3), np.uint8), cfg)
     assert result["page_select"]["chosen"] == chosen
+
+
+def test_paired_left_anchor():
+    # Moving the right edge after a paired pulse cut should not move time zero.
+    xl = [198.0, 197.5, 198.0]
+    xe = [2705.0] * 3
+    ends = dg._paired_end_votes(xl, xe, 10, True)
+    assert dg._vote_x0(xl, ends, 2, 2499.5, 10) == 200
+    assert dg._paired_end_votes(xl, xe, 10, False) == xe
+    assert dg._paired_end_votes(xl[:2], xe, 10, True) == xe
+    assert dg._paired_end_votes([180, 200, 210], xe, 10, True) == xe
