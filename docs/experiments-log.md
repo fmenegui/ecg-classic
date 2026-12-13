@@ -1049,3 +1049,15 @@ The gain is real and large on bent/crumpled photos (+3 to +5 dB) and small elsew
 reconstruction also replaces good readings on clean pages (Kaggle 0003/0005/0010-0012, PM padding and
 rotation). Next: gate the second pass to pages whose grid shows a non-rigid deformation, and find
 what the selector picks on the Kaggle types that lost. RunPod for this check: ~8.6 USD.
+
+Owner's parallel run 49057156823 (`pm6000-recovery.yml`, branch benchmark/pm6000-recovery cf8073f, free
+runners, one job per scenario, classical robust and hybrid robust with ordered pages): 59 of 60
+scenarios; photos_crumbles (part 54) hit the 350 min job limit, so `merge` never ran. Merged here by
+(scenario, image_id):
+- classical robust, GitHub vs our pod arm 49059390359, 5,900 ECGs: 9.88 → 9.88 (identical readings).
+- classical default (pod 49070501269) → classical robust (GitHub), 5,544 ECGs (92.4%): 9.59 → 9.66
+  (+0.07), failed leads 12.7 → 12.3%, Kaggle metric 12.36 → 12.52; 59-scenario mean 9.73 → 9.83.
+- classical default → **hybrid robust** (row step1 + page v3 + ordered pass), same 5,544: 9.59 →
+  **12.15 dB**, failed 12.7 → 7.5%, Kaggle metric 12.36 → 14.69; 59-scenario mean 9.73 → 12.30. Not a
+  pair for the recovery: it mixes the networks, the ordered pass and the recovery. Missing: a hybrid
+  default arm with the same models, photos_crumbles, and the Kaggle side of the hybrid.
