@@ -1042,4 +1042,10 @@ Whole-database runs (branch experiment/pm-grid-recovery-eval, d82e69d):
 | 49058574311, 49058571911, 49058576265 | free kaggle-full base/robust and pmcardio base | cancelled after ~15 min: their 60 shard jobs held GitHub's 20 free runners and queued the pod controllers |
 | 49060018658 / 49060020729 | kaggle-full stride=1, base / reader=classical_robust (free runners, same environment) | 8,793 / 8,793 (100%): official **17.62 → 17.44 dB (−0.18)**, holdout 17.46 → 17.29, PM-style 15.18 → 14.65; 0001/0004 unchanged, 0003 −0.43, 0005 −0.37, 0010 −1.02, 0011 −0.60, 0012 −0.57 |
 | 49059390359 | pod-eval PM whole, reader=classical_robust, 2 pods (cpu5c EU-RO-1 1.12 USD/h, 2.1 h; cpu3c EU-CZ-1 0.96 USD/h, 1.85 h), ~4.1 USD | 6,000 / 6,000 (100%): **9.75 dB**, PCC 0.732, failed leads 11.7%, Kaggle metric 12.51; photos_bents 3.73, photos_crumbles 2.25 |
-| 49070501269 | pod-eval PM whole, default reader (the pair), 2 pods, max 2 h | running |
+| 49070501269 | pod-eval PM whole, default reader (the pair), 2 pods cpu5c EU-RO-1 1.12 USD/h, ~1.95 h each, ~4.4 USD | shard 0 stopped at the 2 h deadline (2,958 of 3,420 images): **5,594 ECGs in both (93.2%)**: 9.48 → **9.59 dB (+0.11)**, failed leads 12.8 → 12.2%, Kaggle metric 12.32 → 12.46, 60-scenario mean 9.53 → 9.70; photos_bents −0.62 → 2.65 and photos_crumbles −2.39 → 1.82 (50 each in both), perspective +0.51, screens +0.59; padding −0.31, rotation −0.26, scans −0.29 |
+
+**Verdict.** Not a default: +0.11 dB on PM-ECG-ID (93.2%) but −0.18 dB official on Kaggle (100%, holdout −0.17).
+The gain is real and large on bent/crumpled photos (+3 to +5 dB) and small elsewhere; the second
+reconstruction also replaces good readings on clean pages (Kaggle 0003/0005/0010-0012, PM padding and
+rotation). Next: gate the second pass to pages whose grid shows a non-rigid deformation, and find
+what the selector picks on the Kaggle types that lost. RunPod for this check: ~8.6 USD.
