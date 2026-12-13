@@ -145,8 +145,14 @@ def _work(job):
                 gains={},
                 debug_image=np.zeros((10, 10, 3), np.uint8),
             )
+        elif cfg_kw.get("reader") == "classical_robust":  # opt-in reader (ecgdig/classical_robust.py)
+            from ecgdig.classical_robust import digitize_classical_robust
+
+            r = digitize_classical_robust(str(img_p))
+            r.setdefault("layout_rows", [])
+            r.setdefault("debug_image", None)
         else:
-            r = digitize(str(img_p), Config(**cfg_kw), return_debug=True)
+            r = digitize(str(img_p), Config(**{k: v for k, v in cfg_kw.items() if k != "reader"}), return_debug=True)
         S12 = np.full((12, r["signals"].shape[1]), np.nan)
         for k_, nm in enumerate(r["leads"]):  # a free layout may have names outside the 12
             if nm in LEADS:
@@ -211,12 +217,13 @@ def _work(job):
             fs=fs / step,
         )
         d = r["debug_image"]
-        sc = min(1.0, 900 / d.shape[1])
-        cv2.imwrite(
-            str(out / "img" / f"{rid}-{typ}.jpg"),
-            cv2.resize(d, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA),
-            [cv2.IMWRITE_JPEG_QUALITY, 62],
-        )
+        if d is not None:  # the robust reader keeps no debug image
+            sc = min(1.0, 900 / d.shape[1])
+            cv2.imwrite(
+                str(out / "img" / f"{rid}-{typ}.jpg"),
+                cv2.resize(d, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA),
+                [cv2.IMWRITE_JPEG_QUALITY, 62],
+            )
     except Exception as e:  # noqa: BLE001
         rec.update(ok=False, error=repr(e)[:200], trace=traceback.format_exc(limit=3)[-600:])
     rec["seconds"] = round(time.monotonic() - t0, 1)

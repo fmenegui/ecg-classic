@@ -1004,3 +1004,31 @@ CPU only, no training. Both switches default off.
   (amplitude 11 px) gave 0.44 mm. At 13 and 16 px the retry abstained.
   The switches were exercised together with §17 in the synthetic, grid
   and digitize unit suites. 37 passed. This is development evidence only.
+
+## 20. Dec 12-13: independent check of the PM grid recovery (a3cc330) before the whole database
+
+Owner's request: test the dual-period lattice dewarp and, if it works on a reduced set, run the whole
+PM-ECG-ID on RunPod. All local runs on the 2-vCPU session machine (free).
+
+* A reimplementation from the description alone (before a3cc330 was pushed; not pushed, superseded):
+  local 60 (seed 0, 60 of 6,000 ECGs, 1%) in "fallback" mode 9.78 → 8.99 dB (−0.79): +4.3 on the bent
+  photo, −5 to −19 on flat digital pages with a faint grid, where a q > 0.15 threshold sits inside the
+  demodulation noise floor and the integral takes whole-period jumps the 1 mm periodicity score cannot
+  see. On 16 new photos (8 bents + 8 crumbles, seed 1) −1.22 → −0.76.
+* a3cc330's classical reader (`recovery.py --independent`, i.e. `digitize_classical_robust`):
+  - 16 new photos (photos_bents 18,73,98,9,33,16,64,58; photos_crumbles 61,85,49,27,13,63,4,50; only
+    bents 16 is in pm90): **−1.22 → +3.82 dB**, failures 26.6 → 4.7%, 12 better / 0 worse (> 0.3 dB).
+  - local 60 (all 60 scenarios; only digital_data_opacity_1:47 is in pm90): **9.78 → 9.85 dB (+0.07)**,
+    failures 11.2 → 12.8%, 5 better / 5 worse (perspective_40 +15.1, gamma_0.666 +6.6;
+    brightness_120 −13.5, perspective_20 −3.3, JPEG 5% −2.9). Neutral outside photos.
+  - Bug: `recovery.py` aborted the whole selection on a page the base reader could not read
+    ("no trace row found", digital_data_high_freq_noise_large). Fixed: the page is a failure, as in
+    eval_pm (`tests/test_eval_reader.py`).
+* Notes: pm90 is 5 photo scenarios + digital_data_opacity_1 and was used during development, so its
+  +2.16 dB says nothing about the other 54 scenarios. The selector's constants (0.38, 0.1, 0.25, margins
+  0.18/0.04, 0.35, 0.08) were set on it. The hybrid's failure drop (7.78 → 0.28%) comes mostly from
+  the ordered pass, which assumes the standard lead order across pages (opt-in; at odds with the
+  "no fixed lead order" rule for a default).
+* For the whole-database pair, `reader=classical_robust` is accepted as a `--config` key by
+  `benchmarks/pmcardio/eval_pm.py` and `benchmarks/physionet/eval_snr.py` (scored exactly like the
+  default reader).

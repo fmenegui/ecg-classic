@@ -52,7 +52,12 @@ def predict(data, exams, out, **options):
         for path in paths:
             if not path.is_file():
                 raise FileNotFoundError(path)
-        readings = digitize_exam(paths, **options)
+        try:
+            readings = digitize_exam(paths, **options)
+        except Exception as exc:  # noqa: BLE001  (a page the reader cannot read is a failure, as in eval_pm)
+            print(f"failed {exam['scenario']}/{exam['image_id']}: {type(exc).__name__}: {exc}", flush=True)
+            manifest.append(dict(**exam, pages=[dict(file=None, ok=False, err=str(exc)) for _ in paths]))
+            continue
         saved = []
         for j, r in enumerate(readings):
             f = out / f"{i:05d}_{j}.npz"
@@ -80,6 +85,8 @@ def score(data, out):
     index = json.loads((out / "predictions.json").read_text())
     for exam in index["exams"]:
         for pg in exam["pages"]:
+            if pg.get("file") is None:
+                continue
             if hashlib.sha256((out / pg["file"]).read_bytes()).hexdigest() != pg["sha256"]:
                 raise ValueError(f"Prediction changed: {pg['file']}")
     rows = []
@@ -87,6 +94,9 @@ def score(data, out):
         for exam in index["exams"]:
             pages = []
             for pg in exam["pages"]:
+                if pg.get("file") is None:
+                    pages.append(dict(ok=False))
+                    continue
                 with np.load(out / pg["file"]) as z:
                     pages.append(dict(**pg, ok=True, signals=z["signals"]))
             # Lead cuts only. As in the reported PM90 experiment, do not score rhythm strips.
@@ -96,7 +106,7 @@ def score(data, out):
                     scenario=exam["scenario"],
                     image_id=exam["image_id"],
                     ecg=exam["ecg"],
-                    layout=[pg["layout"] for pg in pages],
+                    layout=[pg.get("layout") for pg in pages],
                     leads=per,
                 )
             )

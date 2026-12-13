@@ -120,6 +120,9 @@ def _limit_memory():
 
 def _digitize(job):
     path, cfg_kw = job
+    cfg_kw = dict(cfg_kw)
+    # reader=classical_robust (a --config key, so pod-eval.yml and pmcardio.yml can pass it)
+    reader = cfg_kw.pop("reader", None)
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -141,17 +144,28 @@ def _digitize(job):
             p_ = Path(path)
             d_ = np.load(Path(ext) / f"{p_.parent.name}__{p_.stem}.npz", allow_pickle=True)
             r = dict(leads=list(d_["leads"]), signals=d_["signals"], per_segment={}, layout=str(d_["layout"]))
+        elif reader == "classical_robust":  # opt-in reader of ecgdig/classical_robust.py (Dec 12)
+            from ecgdig.classical_robust import digitize_classical_robust
+
+            r = digitize_classical_robust(path)
+        elif reader:
+            raise ValueError(f"unknown reader {reader!r}")
         else:
             r = digitize(path, Config(**cfg_kw), return_debug=True)
         signal.alarm(0)
+        if "segment_bounds" in r and not r.get("per_segment"):
+            seg = {k: [np.asarray(b) if b is not None else None for b in v] for k, v in r["segment_bounds"].items()}
+        else:
+            seg = {
+                k: [np.nonzero(np.isfinite(m))[0][[0, -1]] if np.isfinite(m).any() else None for m in v]
+                for k, v in r.get("per_segment", {}).items()
+            }
         out = dict(
             ok=True,
             leads=r["leads"],
             signals=r["signals"].astype(np.float32),
-            seg={
-                k: [np.nonzero(np.isfinite(m))[0][[0, -1]] if np.isfinite(m).any() else None for m in v]
-                for k, v in r.get("per_segment", {}).items()
-            },
+            seg=seg,
+            recovery=r.get("recovery"),
             layout=r.get("layout"),
             quality=r.get("quality"),
             sec=time.time() - t0,
