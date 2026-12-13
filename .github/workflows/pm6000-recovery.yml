@@ -1,0 +1,111 @@
+name: PM6000 recovery
+on:
+  push:
+    branches: [benchmark/pm6000-recovery]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pm6000-recovery-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  MALLOC_ARENA_MAX: '2'
+  MALLOC_TRIM_THRESHOLD_: '131072'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Run PM6000 recovery')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q -e '.[hybrid,bench]' pytest
+      - run: python -m pytest -q tests/test_recovery_exam.py tests/test_classical_robust.py tests/test_lattice.py
+      - name: Verify public models against the PM90 experiment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash benchmarks/fetch_model.sh release:row-step1 row
+          bash benchmarks/fetch_model.sh release:page-v3 page
+          mkdir -p models
+          cp row/trace_seg.onnx models/row.onnx
+          cp row/meta.json models/row.json
+          cp page/page_best.onnx models/page_best.onnx
+          sha256sum -c <<'EOF'
+          0a0aa97969372e80e9add238981d54e057a430316d23df2fdc2fec8d977d086e  models/page_best.onnx
+          62271f73d234edccd45daf6d6555b9b81b9ef7ad4a947bc9602990b9709a86c3  models/row.json
+          d01514f4d9e566ef5ca15887c77c81aa3af534186960b14059dd12b78905aeec  models/row.onnx
+          EOF
+      - uses: actions/cache/save@v4
+        with:
+          path: models
+          key: pm6000-${{ github.run_id }}
+  scenario:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        part: [53, 54, 55, 56, 57, 58, 59, 52, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+               10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+               26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
+               42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q -e '.[hybrid,bench]'
+      - uses: actions/cache/restore@v4
+        with:
+          path: models
+          key: pm6000-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - name: Predict both readers and score the frozen results
+        run: |
+          sleep $(( ${{ matrix.part }} % 16 * 4 ))
+          python benchmarks/pmcardio/full_recovery.py run work ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scores-${{ matrix.part }}
+          path: report/*.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+  aggregate:
+    needs: scenario
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q -e '.[bench]'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-*
+          path: batches
+      - name: Require every scenario and all 72000 lead slots per reader
+        run: python benchmarks/pmcardio/full_recovery.py merge batches merged
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pm6000-summary
+          path: merged/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
