@@ -595,7 +595,7 @@ def rectify(
     """Returns (img_ret, paper_ret, info). img_ret has R px/mm and major lines at multiples of 5R.
 
     nonrigid: "poly" (global cubic polynomial), "cell" (polynomial + local field on 5 mm cells,
-    bilinearly interpolated; follows creases) or "none"."""
+    bilinearly interpolated), "lattice" (dual-period phase integration and cell fallback) or "none"."""
     paper = paper_mask(img)
     G = grid_map(img, paper)
     ang = estimate_rotation(G)
@@ -707,6 +707,30 @@ def rectify(
         img, T_total, (Wo, Ho), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderValue=(255, 255, 255)
     )
     pap = cv2.warpPerspective(paper, T_total, (Wo, Ho), flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP)
+
+    if nonrigid == "lattice":
+        from .lattice import rectify_lattice
+
+        correction = rectify_lattice(out, pap, R)
+        if correction is not None:
+            out, pap, amplitude, before, after = correction
+            return (
+                out,
+                pap,
+                dict(
+                    angle=ang,
+                    ppmm=ppmm,
+                    has_major=has_major,
+                    n_corr=int(len(src)),
+                    residual_rms_mm=float("nan"),
+                    residual_cell_rms_mm=amplitude,
+                    major_snap_mm=0.0,
+                    fine_snap_mm=0.0,
+                    T=T_total,
+                    lattice_support=(before, after),
+                ),
+            )
+        nonrigid = "cell"
 
     # non-rigid refinement: phase residual -> cubic polynomial -> remap
     rms, rms_cell, snap_mm, fine_mm = float("nan"), float("nan"), 0.0, 0.0

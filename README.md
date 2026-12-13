@@ -14,6 +14,27 @@ pages, Cabrera order and split gain, on any grid colour, with or without lead na
 
 ![example](docs/example.png)
 
+## Experimental grid and page recovery
+
+On a [paired PM-ECG-ID subset of 90 recordings](docs/pm-grid-recovery.md), mean SNR rose
+from 9.70 to 11.86 dB for the classical reader and from 11.74 to 13.98 dB for the hybrid
+reader with ordered pages. These are development results for six scenarios. The broader
+benchmarks below use the standard reader. Its defaults are unchanged.
+
+```python
+from ecgdig.exam import digitize_exam
+
+pages = digitize_exam(
+    ["page0.jpg", "page1.jpg"],
+    row_model="models/row/trace_seg.onnx",
+    page_model="models/page/page_best.onnx",
+)
+```
+
+Pass one exam at a time. Omit both models for classical recovery. Use
+`ordered=False` if the exam is incomplete or the page order is uncertain.
+See the [reproduction guide](docs/pm-grid-recovery.md) for model downloads and scoring.
+
 ## Results (Nov 28, 2026)
 
 | Benchmark | ecgdig hybrid (default) | ecgdig classical | Reference |

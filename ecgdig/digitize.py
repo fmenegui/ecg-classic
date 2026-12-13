@@ -3095,6 +3095,8 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         quality=quality,
         col_struct=(dict(cols=col_info["cols"], how=col_info.get("how")) if col_info else None),
     )
+    if "lattice_support" in ginfo:
+        res["lattice_support"] = ginfo["lattice_support"]
     if return_debug:
         dbg = rect.copy()
         for xs, yi, _valid in traces_dbg:
@@ -3109,6 +3111,8 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         res["internals"] = dict(
             x0=x0,
             x0_rows=list(map(float, x0_r)),
+            weak_edges=wk_,
+            column_cuts=col_cut,
             scale_rows=list(map(float, sc_r)),
             reg_a=list(map(float, reg[0])),
             reg_b=list(map(float, reg[1])),
