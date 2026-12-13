@@ -1032,3 +1032,14 @@ PM-ECG-ID on RunPod. All local runs on the 2-vCPU session machine (free).
 * For the whole-database pair, `reader=classical_robust` is accepted as a `--config` key by
   `benchmarks/pmcardio/eval_pm.py` and `benchmarks/physionet/eval_snr.py` (scored exactly like the
   default reader).
+
+Whole-database runs (branch experiment/pm-grid-recovery-eval, d82e69d):
+
+| Run | What | Result |
+|---|---|---|
+| 49052476802 | env-check before the batch | balance 19.40 USD, volume ecgdig-data3 (40 GB, EU-CZ-1) OK; the pod on the volume never answered through the proxy in 25 min (terminated, ~0.03 USD); tests: the writeup check fails on a commit missing from the shallow checkout (unrelated) |
+| 49058569952 | smoke: pod-eval PM per_scenario=1, reader=classical_robust, 1 pod cpu3c EU-RO-1 0.96 USD/h, no volume | 60 / 6,000 (1%) read in 119 s, ~0.05 USD: 10.24 dB vs 9.85 for the same reader on the session machine; 13 of 60 ECGs differ by > 0.3 dB between the two machines, so the whole-database pair runs both arms on pods |
+| 49058574311, 49058571911, 49058576265 | free kaggle-full base/robust and pmcardio base | cancelled after ~15 min: their 60 shard jobs held GitHub's 20 free runners and queued the pod controllers |
+| 49060018658 / 49060020729 | kaggle-full stride=1, base / reader=classical_robust (free runners, same environment) | 8,793 / 8,793 (100%): official **17.62 → 17.44 dB (−0.18)**, holdout 17.46 → 17.29, PM-style 15.18 → 14.65; 0001/0004 unchanged, 0003 −0.43, 0005 −0.37, 0010 −1.02, 0011 −0.60, 0012 −0.57 |
+| 49059390359 | pod-eval PM whole, reader=classical_robust, 2 pods (cpu5c EU-RO-1 1.12 USD/h, 2.1 h; cpu3c EU-CZ-1 0.96 USD/h, 1.85 h), ~4.1 USD | 6,000 / 6,000 (100%): **9.75 dB**, PCC 0.732, failed leads 11.7%, Kaggle metric 12.51; photos_bents 3.73, photos_crumbles 2.25 |
+| 49070501269 | pod-eval PM whole, default reader (the pair), 2 pods, max 2 h | running |
