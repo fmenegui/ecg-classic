@@ -90,7 +90,8 @@ jobs:
           python-version: '3.11'
           cache: pip
       - run: |
-          python -m pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          # timm used by segmentation-models-pytorch 0.3.4 still imports torch.jit.script.
+          python -m pip install -q torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -q -e ".[dev]" segmentation-models-pytorch==0.3.4
           python -m pip install -q "git+https://github.com/fmenegui/ecg-torch-renderer" || echo "renderer not installed: its tests skip"
-      - run: python -m pytest -q tests/test_hybrid_train.py -rs
+      - run: python -m pytest -q tests/test_hybrid_train.py tests/test_row_loss.py -rs

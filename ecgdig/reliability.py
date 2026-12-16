@@ -80,6 +80,7 @@ def pulse_evidence(rect, B, rows, ext, R):
         ):
             continue
         ys = []
+        accepted = []
         for bottom in feet:
             top = int(round(bottom - col["height"]))
             bottom = int(bottom)
@@ -100,12 +101,13 @@ def pulse_evidence(rect, B, rows, ext, R):
                 continue
             height = bottom - top + np.median(jb) - np.median(jt)
             ys.append(height / R)
+            accepted.append(dict(foot=bottom, top=top, mm=float(height / R)))
         if len(ys) < max(3, math.ceil(len(rows) * 0.5)):
             continue
         med = float(np.median(ys))
         value = min((2.5, 5.0, 10.0, 20.0, 40.0), key=lambda v: abs(med - v))
         if abs(med - value) < 0.12 * value and np.max(abs(np.array(ys) - med)) < 0.12 * value:
-            return dict(gain=value, measured=med, votes=len(ys), x_end=b)
+            return dict(gain=value, measured=med, votes=len(ys), x_start=a, x_end=b, observations=accepted)
     return None
 
 
@@ -262,3 +264,53 @@ def evidence(r):
     if r is None:
         return None
     return dict(layout=r.get("layout"), **r.get("reliability", {}))
+
+
+def pulse_rows(rows, left, right, levels, source, width, stroke, R):
+    """Geometric evidence on each row, including rejected candidates. Units are rectified pixels and mm."""
+
+    def info(p, mirrored):
+        if p is None:
+            return None
+        a, b = float(p["x_start"]), float(p["x_end"])
+        foot = float(p["foot"])
+        top = float(p["top"])
+        if mirrored:
+            a, b = width - 1 - b, width - 1 - a
+        return dict(
+            x_start=a,
+            x_end=b,
+            top=top,
+            foot=foot,
+            height_mm=(foot - top + 1 - float(stroke)) / R,
+            half=bool(p.get("half")),
+            step=bool(p.get("step")),
+        )
+
+    return [
+        dict(
+            row=i,
+            baseline=float(y),
+            left=info(l, False),
+            right=info(r, True),
+            source=side,
+            primary_mm_mv=float(g1),
+            second_mm_mv=float(g2) if g2 is not None else None,
+        )
+        for i, (y, l, r, (g1, g2), side) in enumerate(zip(rows, left, right, levels, source, strict=True))
+    ]
+
+
+def disagreement(a, b):
+    """Describe conflicts without changing the reader score or the chosen signal."""
+    if a is None or b is None:
+        return dict(single_candidate=True, both_flagged=False)
+    x, y = a["reliability"], b["reliability"]
+    return dict(
+        single_candidate=False,
+        both_flagged=x["review"] and y["review"],
+        gain_disagrees=x["gain"] != y["gain"],
+        duration_disagrees=x["duration"] != y["duration"],
+        layout_disagrees=a["layout"] != b["layout"],
+        scale_difference=abs(x["scale"] - y["scale"]),
+    )

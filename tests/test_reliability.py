@@ -124,3 +124,25 @@ def test_expected(monkeypatch):
     for n in [1, 2, 4]:
         exam.digitize_exam([1] * n, reliable=True, row_model="row", page_model="page")
     assert calls == [12, 6, 6, 3, 3, 3, 3]
+
+
+def test_disagreements():
+    a = reading()
+    b = reading()
+    a["signals"][3] = np.nan
+    b["duration_assumed"] = True
+    b["horizontal_scale"] = 1.2
+    a["reliability"] = assess(a)
+    b["reliability"] = assess(b)
+    check = rel.disagreement(a, b)
+    assert check["both_flagged"] and not check["gain_disagrees"]
+    assert rel.disagreement(None, b)["single_candidate"]
+    assert check["scale_difference"] == pytest.approx(0.2)
+
+
+def test_pulse_measurements():
+    p = dict(x_start=60, x_end=120, top=38, foot=140)
+    z = rel.pulse_rows([141], [None], [p], [(10.0, None)], ["R"], 800, 3, 10)
+    assert z[0]["right"]["height_mm"] == 10.0
+    assert z[0]["right"]["x_start"] == 679
+    assert z[0]["left"] is None

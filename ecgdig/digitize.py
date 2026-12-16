@@ -1930,7 +1930,12 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
             errors=err,
         )
         if cfg.expected_names:
-            out["page_select"].update(classical=safety.evidence(rc), network=safety.evidence(rn), margin=margin)
+            out["page_select"].update(
+                classical=safety.evidence(rc),
+                network=safety.evidence(rn),
+                margin=margin,
+                comparison=safety.disagreement(rc, rn),
+            )
         if cfg.page_select_keep:  # calibration of the choice (benchmarks/selector): both readings
             out["page_select"]["features_classical"] = None if rc is None else reading_features(rc)
             out["page_select"]["features_network"] = None if rn is None else reading_features(rn)
@@ -3168,6 +3173,8 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         res["reliability"] = safety.assess_reading(
             res, cfg.expected_names, pulse_proof, masked, seg_jobs, ginfo.get("grid_cleaned", False), cuts=col_cut
         )
+        res["reliability"]["pulse_rows"] = safety.pulse_rows(rows, pulses, rpulses, levels, src, W, lw0, R)
+        res["reliability"]["column_cuts"] = None if col_cut is None else list(map(float, col_cut))
     return res
 
 
