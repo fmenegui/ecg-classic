@@ -120,6 +120,8 @@ def retime(signals, leads, layout, offsets):
 
 
 def utility(p):
+    if p.get("reliability"):
+        return p["reliability"]["score"]
     d = p["diag"]
     limb = d["parts"].get("limb") or 0.0
     score = float(p["quality"]["score"])
@@ -169,7 +171,7 @@ def compact(r):
         },
         hscale=num(r.get("horizontal_scale")),
     )
-    return dict(diag=diag, layout=r["layout"], quality=r["quality"])
+    return dict(diag=diag, layout=r["layout"], quality=r["quality"], reliability=r.get("reliability"))
 
 
 def clock_record(r):
@@ -232,15 +234,16 @@ def _read(image, cfg):
     return r, page
 
 
-def digitize_robust(image, *, row_model, page_model):
+def digitize_robust(image, *, row_model, page_model, expected_names=0):
     """Experimental CPU reader. Use one process per concurrent request.
 
     signals stays on the raw reconstruction clock. signals_timed is a
     separate estimate. Its gaps are NaN, including lost boundary samples.
     """
-    cfg = Config(row_model=str(row_model), page_model=str(page_model))
+    cfg = Config(row_model=str(row_model), page_model=str(page_model), expected_names=expected_names)
     with _settings():
         r, p = _read(image, cfg)
+        initial_selector = r.get("page_select")
         classic = net = None
         errors = []
         lattice_attempted = needs_retry(p["diag"]["grid_res_cell_mm"])
@@ -264,4 +267,9 @@ def digitize_robust(image, *, row_model, page_model):
             off = estimate_offsets(r["time_record"], r["layout"])
         r["signals_timed"] = retime(r["signals"], r["leads"], r["layout"], off)
         r["recovery"] = dict(chosen=key, offset_pixels=off, lattice_attempted=lattice_attempted, errors=errors)
+        if expected_names:
+            r["recovery"]["initial_selector"] = initial_selector
+            r["recovery"]["candidates"] = {
+                k: v["reliability"] for k, v in (("original", p), ("classic", classic), ("net", net)) if v
+            }
         return r

@@ -67,6 +67,7 @@ def predict(data, exams, out, **options):
                     leads=r["leads"],
                     seg=r["segment_bounds"],
                     recovery=r["recovery"],
+                    **({"diagnostics": r.get("reliability", {})} if options.get("reliable") else {}),
                 )
             )
         manifest.append(dict(**exam, pages=saved))
@@ -98,6 +99,15 @@ def score(data, out):
                     ecg=exam["ecg"],
                     layout=[pg["layout"] for pg in pages],
                     leads=per,
+                    **(
+                        {
+                            "decisions": [
+                                dict(read=pg["diagnostics"], choice=pg["recovery"]["chosen"]) for pg in exam["pages"]
+                            ]
+                        }
+                        if index["options"].get("reliable")
+                        else {}
+                    ),
                 )
             )
     (out / "results.json").write_text(json.dumps(dict(config=index["options"], rows=rows), default=float))

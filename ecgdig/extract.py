@@ -1002,7 +1002,7 @@ def _edge_up(col, t, b, lev):
     if k == 0:
         return k - 0.5
     d0, d1 = col[k - 1], col[k]
-    return (k - 1) + (lev - d0) / (d1 - d0) if d1 > d0 and d1 >= lev else k - 0.5
+    return (k - 1) + (lev - d0) / (d1 - d0) if d1 > d0 and d0 <= lev <= d1 else k - 0.5
 
 
 def _edge_dn(col, t, b, lev):
@@ -1015,7 +1015,7 @@ def _edge_dn(col, t, b, lev):
     if k + 1 >= H:
         return k + 0.5
     d0, d1 = col[k], col[k + 1]
-    return k + (d0 - lev) / (d0 - d1) if d0 > d1 and d0 >= lev else k + 0.5
+    return k + (d0 - lev) / (d0 - d1) if d0 > d1 and d1 <= lev <= d0 else k + 0.5
 
 
 def envelope_edges(D, runs, sel, xa, dfull):

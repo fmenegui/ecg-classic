@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from . import reliability as safety
 from . import scope as _scope
 from .extract import (
     binarize,
@@ -140,6 +141,7 @@ class Config:
     # threads for the per-segment analysis-by-synthesis fits (the result does not depend on it;
     # evaluations run several images in parallel processes and keep 1)
     threads: int = 1
+    expected_names: int = 0  # enable the reliability checks for this many leads per page
 
 
 def _pick_rows(peaks, cov, n_expected):
@@ -1893,8 +1895,9 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
             err.append(f"network: {type(e).__name__}: {e}")
         if rc is None and rn is None:
             raise RuntimeError("; ".join(err))
-        sc_ = None if rc is None else _reading_score(rc)
-        sn_ = None if rn is None else _reading_score(rn)
+        metric = safety.page_score if cfg.expected_names else _reading_score
+        sc_ = None if rc is None else metric(rc)
+        sn_ = None if rn is None else metric(rn)
         # same layout from both: the network only changed where the rows lie, and the classical
         # rows are the better default (clean renders); it must then be clearly better
         same = rc is not None and rn is not None and rc.get("layout") == rn.get("layout")
@@ -1926,6 +1929,8 @@ def _digitize_entry(image, cfg: Config | None = None, return_debug: bool = False
             layout_network=None if rn is None else rn.get("layout"),
             errors=err,
         )
+        if cfg.expected_names:
+            out["page_select"].update(classical=safety.evidence(rc), network=safety.evidence(rn), margin=margin)
         if cfg.page_select_keep:  # calibration of the choice (benchmarks/selector): both readings
             out["page_select"]["features_classical"] = None if rc is None else reading_features(rc)
             out["page_select"]["features_network"] = None if rn is None else reading_features(rn)
@@ -2073,6 +2078,7 @@ def _digitize_once(image, cfg: Config | None = None, return_debug: bool = False)
             cfg.grid_model,
             cfg.ink_model,
             cfg.ink_mix,
+            bool(cfg.expected_names),
         )
         if _scope.active()
         else None
@@ -2104,6 +2110,11 @@ def _digitize_once(image, cfg: Config | None = None, return_debug: bool = False)
         img, _ = prewarp_quad(img)
     R = cfg.R
     rect, pap, ginfo = rectify(img, R, cfg.ppmm, cfg.nonrigid, major_snap=cfg.major_snap, fine_snap=cfg.fine_snap)
+    if cfg.expected_names:
+        cleaned = safety.pale_ink(rect, pap, R)
+        if cleaned is not None:
+            rect = cleaned
+            ginfo = dict(ginfo, grid_cleaned=True)
     D, glev = ink_map(rect, pap, R, return_grid_level=True)
     if cfg.ink_model:
         # hybrid mode: the network says where the trace ink is; everything else stays classical
@@ -2223,6 +2234,7 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
     # pulses printed apart (on the nominal row, with the trace offset by the DC level): they do
     # not join the trace and no row found them. They are not trace: removed from B and D
     # (otherwise the row start falls on the pulse and the time axis stretches); their height gives the default gain
+    pulse_proof = safety.pulse_evidence(rect, B, rows, ext, R) if cfg.expected_names and not cfg.gain else None
     pcol = None
     if PULSE_COL[0] and all(p is None for p in pulses_all):
         from .extract import pulse_column
@@ -2557,6 +2569,15 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             lv1[r_] = None
             lv2[r_] = None
             gain_flags.append(r_)
+    if pulse_proof is not None and not any(_std_ok(g) for g in lv2):
+        # Mixed-gain pages with a two-level pulse keep the original evidence.
+        g1def = pulse_proof["gain"]
+        for ri, gg in enumerate(lv1):
+            off_column = pulses[ri] is not None and abs(pulses[ri]["x_end"] - pulse_proof["x_end"]) > 2 * R
+            if gg is not None and (_snap(gg) != g1def or off_column):
+                lv1[ri] = None
+                src[ri] = None
+                gain_flags.append(ri)
     g2s = [g for g in lv2 if _std_ok(g)]
     g2def = _snap(float(np.median(g2s))) if g2s else None
     levels = []
@@ -2874,6 +2895,10 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
                 j["model_cols"] = int(take.sum())
                 if take.mean() > 0.2:
                     j["model_used"] = True
+        if cfg.expected_names:
+            inbound = safety.inside(yc, H)
+            j["invalid_px"] = int((valid & ~inbound).sum())
+            valid = valid & inbound
         if valid.sum() < 5:
             return
         p = pulses_base[j["row"]]
@@ -2940,6 +2965,10 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             from .fit import lsf_refine
 
             xg, yg = lsf_refine(D, xg, yg, **(cfg.fit_kw or {}))
+        if cfg.expected_names:
+            inbound = safety.inside(yg, H) & np.isfinite(xg)
+            j["invalid_px"] += int(np.count_nonzero(~inbound))
+            xg, yg = xg[inbound], yg[inbound]
         if len(xg) < 2:  # the refinements left nothing of this segment: a missing lead, not a crash
             return
         hold_l = hold_r = False
@@ -2984,6 +3013,10 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         if j["n1"] < N and K4 >= 2 and not hold_r:
             sl = np.polyfit(xg[-K4:], yg[-K4:], 1)[0]
             yn = np.where((xn > xg[-1]) & (xn <= xs_e + 1.0), yg[-1] + 0.5 * sl * np.minimum(xn - xg[-1], ramp), yn)
+        if cfg.expected_names:
+            bad = ~safety.inside(yn, H)
+            j["invalid_px"] += int(np.count_nonzero(bad & ~np.isnan(yn)))
+            yn[bad] = np.nan
         v = (base - yn) / (gain * R)
         if j["n0"] == 0:
             v = _cut_leading_pulse(v, cfg.fs)
@@ -3029,6 +3062,8 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
             sw = wt.sum(0)
             sig[li] = np.where(sw > 0, np.nansum(st * wt, 0) / np.maximum(sw, 1e-9), np.nan)
             nmeas[li] = sw  # "effective number of measurements" (total weight) -> variance in the fusion
+    if cfg.expected_names:
+        masked = safety.suppress_spikes(sig)
     sig_pre = sig.copy()  # before fusion: the Einthoven residual only exists here
     if cfg.einthoven and names is LEADS:
         sig = einthoven_fuse(sig, nmeas, fill=cfg.fill_limb)
@@ -3128,6 +3163,11 @@ def _digitize_core(cfg, rect, pap, D, B, glev, ginfo, return_debug=False):
         res["jobs"] = jobs_dbg
         res["ink"] = D
         res["bin"] = B
+    if cfg.expected_names:
+        res["px_per_mm"] = R
+        res["reliability"] = safety.assess_reading(
+            res, cfg.expected_names, pulse_proof, masked, seg_jobs, ginfo.get("grid_cleaned", False), cuts=col_cut
+        )
     return res
 
 

@@ -15,11 +15,17 @@ _SEQUENCES = {
 }
 
 
-def _retry_page(image, page, layout):
+def _retry_page(image, page, layout, expected_names=0):
     """Only the first pass decides whether to use the dewarped geometry."""
     first = page["recovery"]
     lattice = first["lattice_attempted"]
-    cfg = Config(layout=layout, nonrigid="lattice" if lattice else "cell", synth=not lattice, page_select=False)
+    cfg = Config(
+        expected_names=expected_names,
+        layout=layout,
+        nonrigid="lattice" if lattice else "cell",
+        synth=not lattice,
+        page_select=False,
+    )
     with _settings():
         try:
             r, _ = _read(image, cfg)
@@ -40,7 +46,7 @@ def _retry_page(image, page, layout):
     return r
 
 
-def digitize_exam(images, *, row_model=None, page_model=None, ordered=True):
+def digitize_exam(images, *, row_model=None, page_model=None, ordered=True, reliable=False):
     """Return one result per page, in input order.
 
     Supply a list of paths or OpenCV BGR arrays for ONE exam. Supply both
@@ -48,7 +54,8 @@ def digitize_exam(images, *, row_model=None, page_model=None, ordered=True):
     Set ordered=False for incomplete or unordered sets, or nonstandard orders.
     Ordered recovery assumes the standard limb-first, precordial-last order
     for two or four pages. No filenames or reference labels enter selection.
-    Use separate processes for concurrent calls.
+    Set reliable=True for optional named coverage, calibration and clock
+    checks in the hybrid reader. Use separate processes for concurrent calls.
     """
     if isinstance(images, (str, bytes, Path, np.ndarray)):
         raise TypeError("Pass a sequence of pages, even for one image")
@@ -57,13 +64,17 @@ def digitize_exam(images, *, row_model=None, page_model=None, ordered=True):
         raise ValueError("An exam must include at least one page")
     if bool(row_model) != bool(page_model):
         raise ValueError("Supply both row_model and page_model, or neither")
+    expected = max(1, 12 // len(images)) if reliable else 0
+    if reliable and not row_model:
+        raise ValueError("reliable=True requires both neural models")
+    kw = dict(expected_names=expected) if expected else {}
     if row_model:
-        pages = [digitize_robust(p, row_model=row_model, page_model=page_model) for p in images]
+        pages = [digitize_robust(p, row_model=row_model, page_model=page_model, **kw) for p in images]
     else:
         pages = [digitize_classical_robust(p) for p in images]
     if ordered:
         sequence = _SEQUENCES.get((len(pages), pages[0]["layout"]), ())
         for i, expected in enumerate(sequence):
             if pages[i]["layout"] != expected:
-                pages[i] = _retry_page(images[i], pages[i], expected)
+                pages[i] = _retry_page(images[i], pages[i], expected, **kw)
     return pages

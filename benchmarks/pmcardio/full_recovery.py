@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -31,6 +32,12 @@ MODES = {
     "hybrid": dict(ordered=True, row_model="models/row.onnx", page_model="models/page_best.onnx"),
     "classical": dict(ordered=False),
 }
+
+
+HARD_PARTS = (49, 45, 48, 39, 42, 35, 26, 40, 33, 25, 37, 32, 27, 11, 15, 9, 8, 2, 4)
+RELIABLE = os.environ.get("PM_RELIABLE") == "1"
+if RELIABLE:
+    MODES = {"hybrid": dict(**MODES["hybrid"], reliable=True)}
 
 
 def digest(data):
@@ -173,11 +180,44 @@ def predict_all(root, mode, exams):
     print(mode, "frozen", digest(manifest.read_bytes()), "unread", sum(not x["pages"] for x in records), flush=True)
 
 
+def parallel_predict(root, mode, exams):
+    """Two independent reader processes. Join the manifests before opening any labels."""
+
+    def subset(n):
+        split = root / f"split{n}"
+        split.mkdir(exist_ok=True)
+        (split / "visual_data").symlink_to((root / "visual_data").resolve(), target_is_directory=True)
+        batch = exams[n::2]
+        (split / "exams.json").write_text(json.dumps(batch))
+        predict_all(split, mode, batch)
+        predictions = split / mode
+        items = json.loads((predictions / "predictions.json").read_text())["exams"]
+        for rec in items:
+            for page in rec["pages"]:
+                page["file"] = f"split{n}/" + page["file"]
+        return items
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pieces = list(pool.map(subset, range(2)))
+    out = root / mode
+    out.mkdir(exist_ok=True)
+    for n in range(2):
+        (root / f"split{n}" / mode).rename(out / f"split{n}")
+    records = [pieces[i % 2][i // 2] for i in range(len(exams))]
+    if [r["paths"] for r in records] != [r["paths"] for r in exams]:
+        raise ValueError("Invalid merge order")
+    index = out / "predictions.json"
+    index.write_text(json.dumps(dict(options=MODES[mode], exams=records)))
+    print(mode, "frozen", digest(index.read_bytes()), flush=True)
+
+
 def run(part, root, report):
+    if RELIABLE and part not in HARD_PARTS:
+        raise ValueError("Unexpected challenge scenario")
     exams = fetch(root, part)
     (root / "exams.json").write_text(json.dumps(exams))
     for mode in MODES:
-        predict_all(root, mode, exams)
+        (parallel_predict if RELIABLE else predict_all)(root, mode, exams)
     fetch(root, part, labels=True)
     for mode in MODES:
         out = root / mode
@@ -188,7 +228,7 @@ def run(part, root, report):
             row.pop("ecg")
         report.mkdir(exist_ok=True, parents=True)
         (report / f"{mode}.json").write_text(
-            json.dumps(dict(rows=rows, sha256=digest((out / "predictions.json").read_bytes())))
+            json.dumps(dict(rows=rows, part=part, sha256=digest((out / "predictions.json").read_bytes())))
         )
 
 
@@ -196,8 +236,11 @@ def merge(src, dest):
     for mode in MODES:
         parts = [json.loads(f.read_text()) for f in sorted(src.glob(f"*/{mode}.json"))]
         rows = [r for p in parts for r in p["rows"]]
-        validate(rows, 60)
-        if len(parts) != 60 or any(set(eval_pm.LEADS).difference(r["leads"]) for r in rows):
+        expected = len(HARD_PARTS) if RELIABLE else 60
+        validate(rows, expected)
+        if RELIABLE and {p["part"] for p in parts} != set(HARD_PARTS):
+            raise ValueError("Missing hard scenario")
+        if len(parts) != expected or any(set(eval_pm.LEADS).difference(r["leads"]) for r in rows):
             raise ValueError("Incomplete lead or scenario coverage")
         out = dest / mode
         out.mkdir(exist_ok=True, parents=True)
