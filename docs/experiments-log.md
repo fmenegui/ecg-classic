@@ -1061,3 +1061,59 @@ scenarios; photos_crumbles (part 54) hit the 350 min job limit, so `merge` never
   **12.15 dB**, failed 12.7 → 7.5%, Kaggle metric 12.36 → 14.69; 59-scenario mean 9.73 → 12.30. Not a
   pair for the recovery: it mixes the networks, the ordered pass and the recovery. Missing: a hybrid
   default arm with the same models, photos_crumbles, and the Kaggle side of the hybrid.
+
+## 21. Dec 16: reliability checks of the hybrid recovery on the 19 hard scenarios (recorded Dec 22)
+
+Run 49834886825 (`pm19-reliability.yml`, branch fix/hybrid-reliability f53b917, free runners, row-step1 +
+page-v3, `reliable=True`, ordered pages) against the hybrid robust arm of run 49057156823 on the same
+images, paired with `benchmarks/pmcardio/paired_reliability.py`. 1,900 ECGs: the 19 hard scenarios in
+full, 31.7% of PM-ECG-ID. Intervals resample the 100 records.
+
+| | hybrid robust | + reliability | difference (95%) |
+|---|---|---|---|
+| PMcardio-style SNR | 7.55 dB | **7.87 dB** | +0.32 [+0.21, +0.45] |
+| Kaggle metric | 11.61 | 11.71 | +0.10 [+0.02, +0.19] |
+| failed leads | 16.3% | **10.1%** | -6.1 points [-7.2, -5.1] |
+| leads with negative SNR | 14.7% | 15.7% | +1.0 point [+0.2, +1.8] |
+| ECGs with 12 leads read | 74.9% | 80.6% | +5.7 points [+4.4, +6.9] |
+
+- Best: opacity 0.2 +1.69, gamma 8 +0.78, opacity 0.15 +0.62. Worst: large low-frequency noise -0.23,
+  1/32 -0.10. Part of the recovered leads are wrong readings (the rise in negative SNR).
+- Without the five records inspected during development: +0.26 dB [+0.16, +0.36].
+- The review flag is informative: 73% of the ECGs are unflagged and read at 10.47 dB; the flagged ones
+  at 0.78 dB.
+- Not measured: the other 41 scenarios, Kaggle, and a hybrid default arm. Not a default.
+- For scale, hybrid robust over 59 scenarios (no photos_crumbles; 5,900 ECGs, 98.3%): 12.34 dB, 7.1%
+  failed leads.
+
+## 22. Dec 22: guard on the second geometry of the classical recovery (replay, free)
+
+Follows the verdict of section 20. The per-image results of both whole-database arms (Kaggle 49060018658
+/ 49060020729, PM 49070501269 / 49059390359) hold the two readings of every page, so a rule that only
+chooses between them is replayed exactly (`benchmarks/guard_replay.py`); no image was read again.
+
+- **Cause of the Kaggle loss:** all of it is the choice of the lattice reading, on 1,302 of 8,793 images
+  (14.8%). The other switches of the recovery (dense grid retry, paired pulse gap) cost 0.004 dB.
+  The lattice reading loses most where the first reading was good and the correction small.
+- **Rule** (`digitize_classical_robust`, `guard=True`): skip the second pass when the mean lead quality of
+  the first reading is >= 0.85; refuse its result when the correction is < 2 mm RMS.
+
+| | first reading | no guard | **guard** | guard - first (95%) |
+|---|---|---|---|---|
+| PM-ECG-ID, 5,594 ECGs (93.2%) | 9.48 dB | 9.59 | **9.67** | +0.19 [+0.14, +0.24] |
+| failed leads | 12.8% | 12.2% | 12.4% | |
+| photos_bents / photos_crumbles | -0.62 / -2.39 | 2.65 / 1.82 | 2.30 / 1.72 | |
+| photos_scans | 14.64 | 14.35 | 14.62 | |
+| Kaggle official, 8,793 images (100%) | 17.617 dB | 17.441 | **17.619** | +0.002 [-0.003, +0.007] |
+| Kaggle PMcardio-style SNR | 15.18 | 14.65 | 15.21 | |
+
+- Worst PM scenario with the guard: brightness +160, -0.16 dB (without it: padding large, -0.58).
+- The thresholds are not critical: 0.80-0.90 and 1.6-2.5 mm give +0.18 to +0.19 on PM and -0.006 to +0.002
+  on Kaggle. They were chosen with both databases in view, so the interval does not cover that choice.
+- The rule also skips the second pass on 1,172 of the 1,794 Kaggle images and 768 of the 2,788 PM pages
+  that asked for it.
+- End to end on 26 LITFL pages (every 4th file): guarded and unguarded readings identical; the second
+  pass was skipped on 2 of the 3 pages that asked for it.
+- **Status:** the classical recovery no longer loses on Kaggle and keeps the gain on bent and crumpled
+  photos. Still opt-in: making it the default needs a real whole-database pair with the guard on.
+  The hybrid recovery has no guard yet.

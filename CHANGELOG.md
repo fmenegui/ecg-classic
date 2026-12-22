@@ -6,6 +6,11 @@ Notable changes of the package and of the repository. Every experiment and its n
 
 ## Unreleased
 
+- **Classical grid recovery, guarded** (opt-in, `digitize_classical_robust`): the second geometry is used
+  only when the first reading is poor and the paper is measurably bent. Replay of the whole-database
+  runs: PM-ECG-ID +0.19 dB on 5,594 ECGs (93.2%), Kaggle +0.002 dB on 8,793 images (100%; -0.18 without the
+  guard). `guard=False` restores the earlier behaviour. The default reader is unchanged.
+
 - **The digitizer in the browser** (`web/`, `docs/web.md`): a static site that runs the hybrid
   reader with Pyodide and ONNX Runtime Web, nothing uploaded; CSV/JSON/WFDB, a redrawn printout and
   the traced page; PT/EN; built and deployed to GitHub Pages by `.github/workflows/web.yml`.

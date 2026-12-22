@@ -21,6 +21,13 @@ synthesis fit. The choice between original and corrected readings uses only
 measurements from these two classical passes. The labels "original" and
 "classic" correspond to the first and second passes respectively.
 
+A guard (Dec 22) keeps the second pass to pages that need it. The pass is skipped
+when the mean lead quality of the first reading is at least 0.85, and its result is
+refused when the correction it applied is below 2 mm RMS. `result["recovery"]["guard"]`
+says which rule acted (`good_reading`, `flat_paper` or `None`). Pass `guard=False` for the
+behaviour evaluated on Dec 12-13. The hybrid recovery (`digitize_robust`) has no guard yet:
+its first reading has other quality scores and needs its own paired run.
+
 The returned signals are in mV. Use the raw matrix for scoring waveform fidelity
 with external alignment. The timed matrix applies the optional offset inferred
 from page edges. A positive offset in pixels corresponds to reading later samples
