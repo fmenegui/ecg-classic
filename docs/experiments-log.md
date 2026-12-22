@@ -1004,3 +1004,60 @@ CPU only, no training. Both switches default off.
   (amplitude 11 px) gave 0.44 mm. At 13 and 16 px the retry abstained.
   The switches were exercised together with §17 in the synthetic, grid
   and digitize unit suites. 37 passed. This is development evidence only.
+
+## 20. Dec 12-13: independent check of the PM grid recovery (a3cc330) before the whole database
+
+Owner's request: test the dual-period lattice dewarp and, if it works on a reduced set, run the whole
+PM-ECG-ID on RunPod. All local runs on the 2-vCPU session machine (free).
+
+* A reimplementation from the description alone (before a3cc330 was pushed; not pushed, superseded):
+  local 60 (seed 0, 60 of 6,000 ECGs, 1%) in "fallback" mode 9.78 → 8.99 dB (−0.79): +4.3 on the bent
+  photo, −5 to −19 on flat digital pages with a faint grid, where a q > 0.15 threshold sits inside the
+  demodulation noise floor and the integral takes whole-period jumps the 1 mm periodicity score cannot
+  see. On 16 new photos (8 bents + 8 crumbles, seed 1) −1.22 → −0.76.
+* a3cc330's classical reader (`recovery.py --independent`, i.e. `digitize_classical_robust`):
+  - 16 new photos (photos_bents 18,73,98,9,33,16,64,58; photos_crumbles 61,85,49,27,13,63,4,50; only
+    bents 16 is in pm90): **−1.22 → +3.82 dB**, failures 26.6 → 4.7%, 12 better / 0 worse (> 0.3 dB).
+  - local 60 (all 60 scenarios; only digital_data_opacity_1:47 is in pm90): **9.78 → 9.85 dB (+0.07)**,
+    failures 11.2 → 12.8%, 5 better / 5 worse (perspective_40 +15.1, gamma_0.666 +6.6;
+    brightness_120 −13.5, perspective_20 −3.3, JPEG 5% −2.9). Neutral outside photos.
+  - Bug: `recovery.py` aborted the whole selection on a page the base reader could not read
+    ("no trace row found", digital_data_high_freq_noise_large). Fixed: the page is a failure, as in
+    eval_pm (`tests/test_eval_reader.py`).
+* Notes: pm90 is 5 photo scenarios + digital_data_opacity_1 and was used during development, so its
+  +2.16 dB says nothing about the other 54 scenarios. The selector's constants (0.38, 0.1, 0.25, margins
+  0.18/0.04, 0.35, 0.08) were set on it. The hybrid's failure drop (7.78 → 0.28%) comes mostly from
+  the ordered pass, which assumes the standard lead order across pages (opt-in; at odds with the
+  "no fixed lead order" rule for a default).
+* For the whole-database pair, `reader=classical_robust` is accepted as a `--config` key by
+  `benchmarks/pmcardio/eval_pm.py` and `benchmarks/physionet/eval_snr.py` (scored exactly like the
+  default reader).
+
+Whole-database runs (branch experiment/pm-grid-recovery-eval, d82e69d):
+
+| Run | What | Result |
+|---|---|---|
+| 49052476802 | env-check before the batch | balance 19.40 USD, volume ecgdig-data3 (40 GB, EU-CZ-1) OK; the pod on the volume never answered through the proxy in 25 min (terminated, ~0.03 USD); tests: the writeup check fails on a commit missing from the shallow checkout (unrelated) |
+| 49058569952 | smoke: pod-eval PM per_scenario=1, reader=classical_robust, 1 pod cpu3c EU-RO-1 0.96 USD/h, no volume | 60 / 6,000 (1%) read in 119 s, ~0.05 USD: 10.24 dB vs 9.85 for the same reader on the session machine; 13 of 60 ECGs differ by > 0.3 dB between the two machines, so the whole-database pair runs both arms on pods |
+| 49058574311, 49058571911, 49058576265 | free kaggle-full base/robust and pmcardio base | cancelled after ~15 min: their 60 shard jobs held GitHub's 20 free runners and queued the pod controllers |
+| 49060018658 / 49060020729 | kaggle-full stride=1, base / reader=classical_robust (free runners, same environment) | 8,793 / 8,793 (100%): official **17.62 → 17.44 dB (−0.18)**, holdout 17.46 → 17.29, PM-style 15.18 → 14.65; 0001/0004 unchanged, 0003 −0.43, 0005 −0.37, 0010 −1.02, 0011 −0.60, 0012 −0.57 |
+| 49059390359 | pod-eval PM whole, reader=classical_robust, 2 pods (cpu5c EU-RO-1 1.12 USD/h, 2.1 h; cpu3c EU-CZ-1 0.96 USD/h, 1.85 h), ~4.1 USD | 6,000 / 6,000 (100%): **9.75 dB**, PCC 0.732, failed leads 11.7%, Kaggle metric 12.51; photos_bents 3.73, photos_crumbles 2.25 |
+| 49070501269 | pod-eval PM whole, default reader (the pair), 2 pods cpu5c EU-RO-1 1.12 USD/h, ~1.95 h each, ~4.4 USD | shard 0 stopped at the 2 h deadline (2,958 of 3,420 images): **5,594 ECGs in both (93.2%)**: 9.48 → **9.59 dB (+0.11)**, failed leads 12.8 → 12.2%, Kaggle metric 12.32 → 12.46, 60-scenario mean 9.53 → 9.70; photos_bents −0.62 → 2.65 and photos_crumbles −2.39 → 1.82 (50 each in both), perspective +0.51, screens +0.59; padding −0.31, rotation −0.26, scans −0.29 |
+
+**Verdict.** Not a default: +0.11 dB on PM-ECG-ID (93.2%) but −0.18 dB official on Kaggle (100%, holdout −0.17).
+The gain is real and large on bent/crumpled photos (+3 to +5 dB) and small elsewhere; the second
+reconstruction also replaces good readings on clean pages (Kaggle 0003/0005/0010-0012, PM padding and
+rotation). Next: gate the second pass to pages whose grid shows a non-rigid deformation, and find
+what the selector picks on the Kaggle types that lost. RunPod for this check: ~8.6 USD.
+
+Owner's parallel run 49057156823 (`pm6000-recovery.yml`, branch benchmark/pm6000-recovery cf8073f, free
+runners, one job per scenario, classical robust and hybrid robust with ordered pages): 59 of 60
+scenarios; photos_crumbles (part 54) hit the 350 min job limit, so `merge` never ran. Merged here by
+(scenario, image_id):
+- classical robust, GitHub vs our pod arm 49059390359, 5,900 ECGs: 9.88 → 9.88 (identical readings).
+- classical default (pod 49070501269) → classical robust (GitHub), 5,544 ECGs (92.4%): 9.59 → 9.66
+  (+0.07), failed leads 12.7 → 12.3%, Kaggle metric 12.36 → 12.52; 59-scenario mean 9.73 → 9.83.
+- classical default → **hybrid robust** (row step1 + page v3 + ordered pass), same 5,544: 9.59 →
+  **12.15 dB**, failed 12.7 → 7.5%, Kaggle metric 12.36 → 14.69; 59-scenario mean 9.73 → 12.30. Not a
+  pair for the recovery: it mixes the networks, the ordered pass and the recovery. Missing: a hybrid
+  default arm with the same models, photos_crumbles, and the Kaggle side of the hybrid.
