@@ -4,6 +4,12 @@
 
 The archive is private. This index contains the run number, whether the file was an input or an output, its original name, size, SHA-256 and the ordered names of its backup parts. Identical files share a backup. The private archive also contains the associated run logs and reports in two ZIP files named `ECG-execucoes-data2.zip` and `ECG-execucoes-data3.zip`.
 
+## Find the files
+
+For maintainers with access to the private Google Drive backup dated 25 December 2026, open the `Digitalizacao-ECG` folder. Use [models.csv](models.csv) to find a run and copy the exact filenames in `archive_parts_in_order`. The two ZIP files above hold run reports and logs. The model weights are separate. The index covers this snapshot only.
+
+For source ECGs, use [PM-ECG-ID on Zenodo](https://doi.org/10.5281/zenodo.13617673) and the [benchmark download instructions](../../../benchmarks/pmcardio/README.md). The 1,604 source files in the historical `data/pm/` subset matched paths and sizes in the published ZIP. The subset is smaller than the full dataset. Use the original selection list when recreating a specific evaluation. Regenerate training caches from their inputs.
+
 ## Verify a restored model
 
 Download the listed parts into a local directory. A plus sign in the last column separates consecutive pieces of a single file. Concatenate the parts in order as binary data. Check the resulting size and SHA-256 against the row before use.

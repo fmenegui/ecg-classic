@@ -45,6 +45,7 @@ cannot be compared with the leaders' private score.
 | [`docs/litfl-gallery/`](docs/litfl-gallery/index.html) | the 102 LITFL pages as read by six digitizers (ecgdig classical and hybrid, Open-ECG-Digitizer, Kaggle 2nd and 3rd place, the CinC 2024 winner); open `index.html` or `index.pt.html` from disk |
 | [`docs/lessons.md`](docs/lessons.md) | what worked, what did not, mistakes not to repeat |
 | [`docs/infrastructure.md`](docs/infrastructure.md) | GitHub Actions + RunPod: architecture, rebuild from zero, recipes, costs |
+| [Model archive and recovery](docs/archives/2026-12-25/README.md) | Find the private weight files by name, verify the 50 distinct weights and retrieve PM-ECG-ID from Zenodo. |
 | [`docs/runpod-troubleshooting.md`](docs/runpod-troubleshooting.md) | every RunPod problem met, how to recognise it, what it cost, the safeguard |
 | [`docs/README.md`](docs/README.md) | index of the rest (results tables, archive) |
 
