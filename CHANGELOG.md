@@ -6,6 +6,9 @@ Notable changes of the package and of the repository. Every experiment and its n
 
 ## 0.3.0 (in preparation)
 
+- The optional training dependencies and their CI job use PyTorch below 2.16.
+  The pinned segmentation package depends on timm 0.9.7, which imports `torch.jit.script`.
+
 - Package metadata, explicit license files, a standalone PyPI description and software citation.
   The README now links the demo, provides a synthetic quick start and identifies benchmark cohorts.
 

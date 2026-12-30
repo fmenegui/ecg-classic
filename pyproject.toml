@@ -21,7 +21,7 @@ dependencies = ["numpy>=1.23", "opencv-python-headless>=4.7", "scipy>=1.9", "sci
 [project.optional-dependencies]
 hybrid = ["onnxruntime>=1.16"]                         # the row, page and other networks (ONNX)
 bench = ["pandas>=1.5", "remotezip", "requests", "matplotlib"]   # benchmarks, kit, figures
-train = ["torch>=2.1", "segmentation-models-pytorch==0.3.4", "wfdb"]   # hybrid/ training scripts
+train = ["torch>=2.1,<2.16", "segmentation-models-pytorch==0.3.4", "wfdb"]   # hybrid/ training scripts
 dev = ["pytest>=8", "pytest-cov", "pytest-xdist", "hypothesis", "ruff>=0.6", "pre-commit", "onnx", "onnxruntime",
        "pandas", "matplotlib", "pyyaml"]
 
