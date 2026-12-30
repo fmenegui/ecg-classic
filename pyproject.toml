@@ -1,15 +1,18 @@
 [project]
 name = "ecgdig"
 dynamic = ["version"]
-description = "Digitizer for paper ECG images: a classical reader for any layout, with optional small networks (hybrid)"
-readme = "README.md"
-license = {text = "Apache-2.0"}
+description = "ECG digitizer for photos and scans of paper ECGs. Recover 12-lead signals with classical computer vision or optional ONNX models."
+readme = "PYPI.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 authors = [{name = "Felipe Meneguitti Dias"}]
-keywords = ["ECG", "digitization", "computer vision", "signal processing"]
+keywords = ["ecg", "ecg digitizer", "ecg image digitization", "electrocardiogram", "paper ecg", "12-lead",
+            "signal processing", "computer vision", "medical imaging", "physionet"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: Apache Software License",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3 :: Only",
     "Topic :: Scientific/Engineering :: Medical Science Apps.",
     "Topic :: Scientific/Engineering :: Image Recognition",
 ]
@@ -23,13 +26,17 @@ dev = ["pytest>=8", "pytest-cov", "pytest-xdist", "hypothesis", "ruff>=0.6", "pr
        "pandas", "matplotlib", "pyyaml"]
 
 [project.urls]
+Homepage = "https://fmenegui.com/ecg-classic/"
 Repository = "https://github.com/fmenegui/ecg-classic"
+Documentation = "https://github.com/fmenegui/ecg-classic#quick-start"
+Issues = "https://github.com/fmenegui/ecg-classic/issues"
+Changelog = "https://github.com/fmenegui/ecg-classic/blob/main/CHANGELOG.md"
 
 [project.scripts]
 ecgdig = "ecgdig.__main__:main"
 
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]

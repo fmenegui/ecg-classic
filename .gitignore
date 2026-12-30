@@ -21,3 +21,7 @@ cov.md
 !tests/golden/*.npz
 .ruff_cache/
 golden-report.md
+
+# Python distribution artifacts
+/build/
+/dist/

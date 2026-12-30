@@ -85,3 +85,7 @@ at it (`docs/infrastructure.md` says where the runs that made them keep their ar
 - Formatting-only commits go into `.git-blame-ignore-revs`.
 - Notable changes go into `CHANGELOG.md`; the write-ups (`solution-writeup/`) are versioned with
   the commit they describe.
+
+## Package releases
+
+See [Publishing ecgdig to PyPI](docs/releasing.md) for package checks and the manual release process.

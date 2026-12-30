@@ -1,25 +1,86 @@
-# ecgdig: generic ECG image digitizer
+# ecgdig | ECG digitizer and benchmarks for ECG image digitization
 
-ecgdig turns a picture of a paper ECG (scan, rasterized PDF or phone photo) into 12-lead signals in
-mV at 500 Hz, with the layout, paper speed and gain found on the image. It has two readers:
+Turn a phone photo, scan or rasterized PDF page into 12-lead ECG signals in millivolts at 500 Hz.
+**The classical reader needs no trained model or device template.** It detects common layouts,
+including 3×4, 6×2, 12×1, rhythm strips and Cabrera order. An optional hybrid reader uses ONNX models.
 
-- **classical**: grid geometry, mathematical morphology, dynamic programming and physiological
-  constraints; no trained model ([write-up](solution-writeup/classical.md));
-- **hybrid** (the default when the models are given): the classical skeleton with a row network that
-  reads each row strip at 20 px/mm, a page network for rows, columns and lead names, a photometric
-  normalisation and "read twice, keep the better" choices ([write-up](solution-writeup/hybrid.md)).
+[Try the browser demo](https://fmenegui.com/ecg-classic/) · [Python API](#python-api) ·
+[Compare tools](#how-does-ecgdig-compare) · [Benchmarks](#benchmarks) · [Cite ecgdig](#citation)
 
-No template of any device is assumed: the same code reads 3x4, 3x4+1/2/3, 6x2, 12x1, 6- and 3-strip
-pages, Cabrera order and split gain, on any grid colour, with or without lead names.
+## Quick start
 
-![example](docs/example.png)
+With Python 3.10+ and Git, install the classical reader and try a synthetic page.
 
-## Results (Nov 28, 2026)
+```bash
+python -m pip install "ecgdig @ git+https://github.com/fmenegui/ecg-classic.git"
+python -m ecgdig.synth example 1 light 3x4+1
+ecgdig example/ecg_000.png -o out
+```
 
-| Benchmark | ecgdig hybrid (default) | ecgdig classical | Reference |
+For your own image, run `ecgdig ecg.jpg -o out`. Convert PDF pages to PNG or JPEG first.
+The command writes `out.csv` (time in seconds and one column per lead in mV), `out.json`
+(page layout, scale and quality estimates) and `out_debug.jpg` (the trace overlaid on the page).
+
+![Paper ECG with the digitized traces and a comparison against the reference signal](docs/example.png)
+
+**For research use.** Check lead names, signal timing, gain and the overlay against the original.
+A plausible waveform can belong to the wrong lead. [See failure examples](#bad).
+
+## Python API
+
+```python
+from ecgdig import digitize
+
+result = digitize("example/ecg_000.png")
+print(result["layout"], result["fs"], result["quality"].get("score"))
+signals = result["signals"]  # 12 rows in mV, one column per time sample
+```
+
+A 10-second page at 500 Hz produces 5,000 time samples per row. A lead on a 3×4 page
+may show only 2.5 seconds. Missing samples are `NaN`. The quality score is a heuristic.
+To override a known layout or scale, see [layout and calibration](#layout-and-calibration).
+
+## How does ecgdig compare?
+
+| Project | What it does | When to use it |
+|---|---|---|
+| ecgdig [classical](solution-writeup/classical.md) | Detects the grid, layout and trace using image processing and dynamic programming | Recover signals locally on a CPU without downloading weights. |
+| ecgdig [hybrid](#hybrid-reader) | Adds row and page networks to the classical pipeline | Use ONNX models for trace extraction and layout detection, or try the [browser demo](https://fmenegui.com/ecg-classic/). |
+| [Open-ECG-Digitizer](https://github.com/Ahus-AIM/Open-ECG-Digitizer) | Uses a U-Net and perspective correction to recover signals from photographs and scans | Configure a segmentation pipeline for a subset of standard leads. |
+| [ECG-Digitiser](https://github.com/felixkrones/ECG-Digitiser) | Combines the Hough transform with learned segmentation | Reproduce the 2024 PhysioNet Challenge digitization approach. |
+| [ECGtizer](https://github.com/UMMISCO/ecgtizer) | Reads PDFs and ECG images and exports HL7 aECG XML | Start from a PDF or integrate with an XML workflow. |
+| [ECG-Image-Kit](https://github.com/alphanumericslab/ecg-image-kit) | Provides tools for synthesis, analysis and digitization | Generate ECG printouts with controlled artifacts from known signals. |
+
+The table compares workflows. For numerical comparisons, check the input sets and scoring rules below.
+The [comparison scripts](benchmarks/topsol/) and [LITFL analysis](docs/litfl-analysis.md)
+describe how the other readers were run.
+
+## Benchmarks
+
+### PM-ECG-ID development set
+
+The same 300 record and capture combinations were evaluated for each row (5 per scenario,
+300 of 6,000 combinations, 5%). The database reuses 100 source ECGs across 60 scenarios.
+These are development results from this repository. The rows refer to specific runs.
+
+| Reader | Mean SNR | Failed leads |
+|---|---:|---:|
+| ecgdig classical | 9.41 dB | 13.2% |
+| ecgdig hybrid, row-step1 and page-v3, row registration off | 11.77 dB | 9.4% |
+| Open-ECG-Digitizer, local evaluation | 4.41 dB | 24.7% |
+
+[Metric and commands](benchmarks/pmcardio/) · [Recorded results](solution-writeup/results.json) ·
+[Run log](docs/experiments-log.md) (classical 45904950943, hybrid 46153916368).
+A missing lead or one with less than half its reference samples covered contributes 0 dB.
+
+### Additional results through November 28, 2026
+
+These earlier runs use different inputs or configurations. The first row reports partial
+hybrid coverage. Only compare scores on the same data with the same metric.
+
+| Benchmark | ecgdig hybrid (earlier runs) | ecgdig classical | Reference |
 |---|---|---|---|
-| [PM-ECG-ID](benchmarks/pmcardio/), whole database, PMcardio-style SNR | **11.42 dB**; 60-scenario mean 11.67 (3,763 of 6,000 ECGs, 62.7%) | 8.51 dB (6,000; Nov 16) | PMcardio 14.48 dB (60-subset mean of its paper) |
-| PM-ECG-ID development set (5 ECGs per scenario) | 11.42 dB, 9.5% leads failed (300, 5%) | 9.41 dB, 13.2% (300) | Open-ECG-Digitizer 4.41 dB, 24.7% |
+| [PM-ECG-ID](benchmarks/pmcardio/), partial hybrid run, PMcardio-style SNR | **11.42 dB**; 60-scenario mean 11.67 (3,763 of 6,000 ECGs, 62.7%) | 8.51 dB (6,000; Nov 16) | PMcardio 14.48 dB (60-subset mean of its paper) |
 | [Kaggle](benchmarks/physionet/) training images, official metric | **19.56 dB**, holdout records 19.48 (6,588 of 8,793, 74.9%) | 17.58 dB (8,352, 95%) | leaders 22.6-23.3 dB on the hidden test (other images) |
 | Kaggle hidden test, official late submission | **13.69 private** / 13.17 public | 13.03 / 12.67 | 1st place 23.33 private (same images) |
 | Probe pages: 15 template variants x 20 PTB-XL records | 21.59 dB mean (Nov 22) | 21.04 dB | Kaggle 2nd place 6.62, 3rd 5.26, Open-ECG-Digitizer 10.83 |
@@ -84,43 +145,43 @@ Each figure shows the input image, the page rectified by the grid with the extra
 | ![](docs/gallery/digital_data_opacity_015__img_60_page_0.png) | |
 | Opacity 0.15: no trace row is found | |
 
-## Install and use
+## Layout and calibration
+
+The reader estimates paper speed, duration and gain from the page. Supply known values if needed.
 
 ```bash
-pip install -e .
-python -m ecgdig ecg.jpg -o out              # out.csv, out.json, out_debug.jpg
-python -m ecgdig ecg.jpg --layout 6x2 --ppmm 11.81   # force a layout; 300 dpi = 11.81 px/mm
-python -m ecgdig ecg.jpg --row-model row.onnx --page-model page.onnx   # hybrid reader
+ecgdig ecg.jpg -o out --layout 6x2 --ppmm 11.81 --speed 25 --gain 10
 ```
 
-```python
-from ecgdig import digitize, Config
-
-res = digitize("ecg.jpg")  # Config() finds layout, speed, duration and gain
-res["signals"]  # (12, 5000) float32 in mV; NaN where the lead is not on the paper
-res["layout"], res["layout_info"]["confidence"], res["quality"]["global"]
-```
+Here, 11.81 pixels/mm corresponds to a 300 dpi scan. Speed is in mm/s and gain in mm/mV.
 
 Layout hypotheses: `3x4`, `3x4+1/+2/+3`, `6x2`, `6x2+1`, `12x1`, 6-strip pages (`6x1-prec` V1–V6, `6x1-limb` I–aVF) and 3-strip pages, all also in **Cabrera** order (aVL, I, −aVR, II, aVF, III), with free-named rhythm strips and split gain (limb 10 / precordial 5 mm/mV). Outside the library a "free" hypothesis builds the layout from the boundaries and the OCR. A layout can be forced with `Config(layout="6x2")` or `Config(layout=[["I", "V1"], ["II", "V2"]])`.
 
 ## Hybrid reader
 
-`Config(row_model="row.onnx", page_model="page.onnx")` adds the networks: the row network's signal
-height replaces the classical centre line (its `.json` sidecar gives the horizontal scale, 20 px/mm for
-the current model), the page network proposes rows, columns and lead names, and the page is read
-with and without it, keeping the better reading. The networks are trained on generated pages from
-PTB-XL signals (and, for the row network, real Kaggle training strips); never on PM-ECG-ID or LITFL.
-Public weights in `fmenegui/ecgdig-models`: the default row network `row-step1` (trained with
-Kaggle training images; released with the data attribution) and page v1-v3 and dewarp v1-v2
-(trained without Kaggle data). See [`solution-writeup/hybrid.md`](solution-writeup/hybrid.md).
+Install the optional runtime, then download `row.onnx` and `row.json` from
+[row-step1](https://github.com/fmenegui/ecgdig-models/releases/tag/row-step1)
+and `page_best.onnx` from [page-v3](https://github.com/fmenegui/ecgdig-models/releases/tag/page-v3).
+Keep the JSON file beside `row.onnx`. From that directory, run the following commands.
+
+```bash
+python -m pip install "ecgdig[hybrid] @ git+https://github.com/fmenegui/ecg-classic.git"
+ecgdig ecg.jpg -o out --row-model row.onnx --page-model page_best.onnx
+```
+
+In Python, call `digitize("ecg.jpg", Config(row_model="row.onnx", page_model="page_best.onnx"))`
+after importing `Config` and `digitize` from `ecgdig`. The row model reads the waveform at 20 px/mm.
+The page model proposes rows, columns and lead names. The pipeline compares readings made with and
+without the page model. See the [method](solution-writeup/hybrid.md) and
+[model releases and training data](https://github.com/fmenegui/ecgdig-models). The row model used
+Kaggle training strips as well as synthetic examples. No trained weights are bundled in the Python package.
 
 ## In the browser
 
-`web/` is a static site that runs the hybrid reader entirely in the visitor's browser (Pyodide +
-ONNX Runtime Web; the image is never uploaded) and returns the 12 leads as CSV, JSON and WFDB, a
-redrawn printout and the traced page. Build with `python web/build.py`, publish with
-`.github/workflows/web.yml` (GitHub Pages). Needs Chrome or Edge 137+; 2.5-5 min per page on a
-2-vCPU machine. See [`docs/web.md`](docs/web.md).
+[Open the ECG digitizer](https://fmenegui.com/ecg-classic/) to run the hybrid reader locally
+with Pyodide and ONNX Runtime Web. The browser downloads the models and processes the image on
+your device. Export CSV, JSON or WFDB and inspect the traced page and redrawn printout.
+See [browser requirements and build instructions](docs/web.md).
 
 ## Pipeline (classical skeleton)
 
@@ -185,6 +246,10 @@ the training scripts with torch CPU. How to contribute:
 
 ## Repository
 
+[fmenegui/ecg-classic](https://github.com/fmenegui/ecg-classic) is the canonical repository for
+the `ecgdig` package. [ecgdl](https://github.com/fmenegui/ecg-digitalization-dl) is a separate
+experimental implementation with PageNet and TraceNet.
+
 | Folder | What |
 |---|---|
 | `ecgdig/` | the digitizer (classical stages + ONNX runners of the networks) |
@@ -205,9 +270,23 @@ the training scripts with torch CPU. How to contribute:
 - Without any grid, the scale comes from `--ppmm` or from the sheet size.
 - Heavy blur, very low resolution, crumpled paper and near-invisible traces remain the weak points.
 
+## Citation
+
+Use [CITATION.cff](CITATION.cff) or the **Cite this repository** menu on GitHub.
+For reproducibility, record the commit, reader configuration and any model release tags.
+
+```bibtex
+@software{dias_ecgdig,
+  author = {Dias, Felipe Meneguitti},
+  title = {ecgdig: An ECG digitizer for photos and scans of paper electrocardiograms},
+  year = {2026},
+  url = {https://github.com/fmenegui/ecg-classic}
+}
+```
+
 ## License
 
-Apache-2.0 (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)). The figures in `docs/gallery/` are derived from PM-ECG-ID images and stay under GPL-3.0-or-later, like their source.
+The code is licensed under Apache-2.0 (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)). The figures in `docs/gallery/` are derived from PM-ECG-ID images and stay under GPL-3.0-or-later, like their source.
 
 ## References
 

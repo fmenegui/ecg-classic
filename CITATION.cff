@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "Please cite ecgdig if you use it in your research. Report the commit and any model tags."
+type: software
+title: "ecgdig: An ECG digitizer for photos and scans of paper electrocardiograms"
+authors:
+  - family-names: Dias
+    given-names: Felipe Meneguitti
+version: "0.3.0"
+repository-code: "https://github.com/fmenegui/ecg-classic"
+url: "https://fmenegui.com/ecg-classic/"
+license: Apache-2.0
+abstract: >-
+  Python software for ECG image digitization. It recovers 12-lead signals
+  from photos and scans with classical computer vision and optional ONNX models.
+keywords:
+  - ecg
+  - ecg digitization
+  - electrocardiogram
+  - signal processing
+  - computer vision
+  - medical imaging
+  - paper ecg

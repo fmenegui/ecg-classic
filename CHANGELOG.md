@@ -4,7 +4,10 @@ Notable changes of the package and of the repository. Every experiment and its n
 [`docs/experiments-log.md`](docs/experiments-log.md); the write-ups in
 [`solution-writeup/`](solution-writeup/) carry their own changelog.
 
-## Unreleased
+## 0.3.0 (in preparation)
+
+- Package metadata, explicit license files, a standalone PyPI description and software citation.
+  The README now links the demo, provides a synthetic quick start and identifies benchmark cohorts.
 
 - **The digitizer in the browser** (`web/`, `docs/web.md`): a static site that runs the hybrid
   reader with Pyodide and ONNX Runtime Web, nothing uploaded; CSV/JSON/WFDB, a redrawn printout and
